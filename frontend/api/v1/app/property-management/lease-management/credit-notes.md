@@ -13,6 +13,7 @@ Base route:
 - `GET /credit-notes/{creditNote}`
 - `PUT/PATCH /credit-notes/{creditNote}`
 - `PATCH /credit-notes/{creditNote}/cancel`
+- `PATCH /credit-notes/{creditNote}/backdate`: change the credit note's ledger date. See [Change Credit Note Date (Backdate)](#change-credit-note-date-backdate)
 - `POST /credit-notes/{creditNote}/sign`
 - `POST /credit-notes/{creditNote}/dispute`
 - `DELETE /credit-notes/{creditNote}/dispute`
@@ -431,6 +432,45 @@ Possible status values returned by API resource:
   refuse it
 
 `cancelled` is only ever set by this endpoint now; a rejection never produces it.
+
+## Change Credit Note Date (Backdate)
+
+`PATCH /api/v1/app/{company}/property-management/lease-management/credit-notes/{creditNote}/backdate`
+
+This moves an issued credit note to a different date in the tenant's ledger, as
+[Change Invoice Date](invoices.md#change-invoice-date-backdate) does for invoices. Show a **Change
+Date** item in the credit notes list row actions and in the view page header actions, but only when
+`creditNote.permissions.backdate === true`. That flag is already `false` for credit notes that are
+pending, cancelled, rejected, or **signed on the ETR**.
+
+Request body:
+
+| Field | Required | Type | Notes |
+|---|---|---|---|
+| `new_credit_note_date` | Yes | string (`YYYY-MM-DD`) | Today or earlier. Cap the date picker at today. |
+
+```json
+{ "new_credit_note_date": "2026-08-15" }
+```
+
+Behaviour:
+
+- The credit note's tenant statement lines (`transaction_at`, `created_at`) and its lease billings
+  (`transaction_date`, `created_at`) move to the new date. Statement lines keep their time of day.
+- The credit note's own `created_at` and `transaction_at` move too, so the list's date column, the
+  view page and the PDF all show the new date. `due_at` never changes.
+
+Success (`200`) returns `{ data: { message, credit_note } }`. Upsert the credit note with it.
+
+Errors:
+
+- `422` `errors.new_credit_note_date`: the date is missing, invalid, or in the future. Show the
+  message under the date picker.
+- `403`: the user lacks `backdate-facility-credit-note`, or the credit note is no longer eligible.
+  For a credit note signed on the ETR, `message` reads "A credit note signed on the ETR cannot be
+  backdated."
+
+Backend reference: `docs/backend/api/v1/app/credit-note-backdate.md`.
 
 ## Sign Credit Note (ETR)
 
