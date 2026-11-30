@@ -150,6 +150,21 @@ A remittance is refused (`422` on `period_from`) while an expense older than the
 unremitted. Only deductible expenses count toward that check. A non-deductible expense, including
 a non-deductible management fee, is never remitted, so it no longer blocks the next period.
 
+### Period bounds
+
+`period_from` and `period_to` are whole days. A remittance takes the collections and expenses from
+the start of `period_from` to the **end** of `period_to` (23:59:59). Until 2026-11-30 it stopped at
+midnight at the start of `period_to`. A receipt or bill posted later that day was left out of that
+period's remittance and then blocked the next period as "older than the selected period".
+
+### Preview notes
+
+`notes` (on the single preview and on each bulk row) explains the figures. The note "Cannot create
+advance remittance because the collection account is held by the landlord." appears only on an
+advance preview (`is_advance`). Until 2026-11-30 every property whose landlord holds the collection
+account carried it, even with the advance toggle off. Those properties still carry "Remittance will
+always be 0 because the collection account is held by the landlord." in both modes.
+
 ## Bulk Remittance Preview
 
 `GET /api/v1/app/{company}/property-management/finance/remittances/create-bulk`
