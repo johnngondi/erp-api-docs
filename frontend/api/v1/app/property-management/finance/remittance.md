@@ -165,6 +165,26 @@ advance preview (`is_advance`). Until 2026-11-30 every property whose landlord h
 account carried it, even with the advance toggle off. Those properties still carry "Remittance will
 always be 0 because the collection account is held by the landlord." in both modes.
 
+### Temporary carry-in of earlier periods
+
+**In force from 2026-11-30 for the November 2026 remittances, and to be withdrawn afterwards.**
+
+A regular remittance (single or bulk) is no longer refused for collections or deductible expenses
+from before `period_from` that were never remitted. It takes them in instead: everything unremitted
+up to the end of `period_to` counts, whatever its date. That covers the management fee too, which is
+worked out on every collection taken in. The preview says so with a note:
+
+- "Includes unremitted collections from before the selected period."
+- "Includes unremitted expenses from before the selected period."
+
+They replace the "older than the selected period" notes and the `422` on `period_from` for a regular
+remittance. **Advances keep the guard.** An advance preview or create is still refused, and a bulk
+advance row still has `can_advance: false`, while an earlier period has unremitted collections or
+expenses.
+
+When it is withdrawn, an earlier unremitted collection or expense blocks the next period again, as
+described above.
+
 ## Bulk Remittance Preview
 
 `GET /api/v1/app/{company}/property-management/finance/remittances/create-bulk`
