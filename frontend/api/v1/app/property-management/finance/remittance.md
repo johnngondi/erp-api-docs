@@ -159,11 +159,14 @@ period's remittance and then blocked the next period as "older than the selected
 
 ### Preview notes
 
-`notes` (on the single preview and on each bulk row) explains the figures. The note "Cannot create
-advance remittance because the collection account is held by the landlord." appears only on an
-advance preview (`is_advance`). Until 2026-11-30 every property whose landlord holds the collection
-account carried it, even with the advance toggle off. Those properties still carry "Remittance will
-always be 0 because the collection account is held by the landlord." in both modes.
+`notes` (on the single preview and on each bulk row) explains the figures. The notes about a
+landlord-held collection account appear only on an advance preview (`is_advance`):
+
+- "Cannot create advance remittance because the collection account is held by the landlord."
+- "Remittance will always be 0 because the collection account is held by the landlord."
+
+A regular preview of such a property simply shows `remittable_amount` 0. Until 2026-11-30 every one
+of them carried both notes, even with the advance toggle off.
 
 ### Temporary carry-in of earlier periods
 
