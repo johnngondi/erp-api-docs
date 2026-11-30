@@ -628,9 +628,20 @@ it, and the edit sends it round its chain again.
     chain starts again from the first step, put in front of the new property's approvers. Steps
     already approved for the old property are cleared. If nobody on the new property holds the first
     step's role, the edit is refused with `422` naming the role and the property.
-  - **Active lease:** both are fixed. A different `user_id` or `facility_id` answers `422`: "The tenant /
-    property of an active lease cannot be changed." Its invoices, receipts, deposits and statements
-    belong to that tenant and property.
+  - **Active lease, tenant:** a user holding `change-lease-tenant` can move the lease to another
+    tenant. Without it, a different `user_id` answers `422` on `user_id`: "You do not have permission
+    to change the tenant of an active lease." The change is a correction: the whole lease moves.
+    - Invoices, credit notes, deposits and exit notices hang off the lease, so they follow it.
+    - The lease's statement lines (`tenant_statements.tenant_id`) are moved to the new tenant, so
+      the new tenant's statement shows the lease's full history and balance.
+    - Receipts keep their recorded payer (`paying_user_id`): that is who paid. An old tenant's
+      unallocated receipt balance stays theirs.
+    - The lease's activity log records the old and new tenant.
+  - **Active lease, property:** fixed. A different `facility_id` answers `422`: "The property of an
+    active lease cannot be changed." Its invoices, receipts, deposits and statements belong to that
+    property.
+  - To tell the form whether to open the tenant field, check the user's permissions for
+    `change-lease-tenant`.
 - The start date and term stay editable - the end
   date is worked out from them on save - but `next_due_at` and any escalation dates are saved as sent,
   so move them in the form when the start date moves.
