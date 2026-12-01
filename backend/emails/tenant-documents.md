@@ -176,8 +176,10 @@ built:
 - **ageing of the account:** `total - paid` of every invoice that is not pending, cancelled or
   rejected, opening balances included, in Current, 1–30, 31–60, 61–90 and Over 90 days past due,
   and the total. An invoice with no due date ages from when it was raised;
-- "View latest invoice" to the public page of the newest outstanding invoice, then the bank and
-  M-Pesa details of that invoice's property;
+- "Make Payment" to the tenant portal's invoices (`FrontendUrl::to('tenant.invoices')`,
+  `/tenant/billing/invoices`, where the tenant dashboard's pay button goes; the portal asks a
+  tenant who is not signed in to log in first), then the bank and M-Pesa details of the property
+  of the newest outstanding invoice;
 - **Breach of Covenants:** the standard lease's clause, as numbered points (14 days unpaid after
   the due date, or a later breach of covenant, lets the Landlord re-enter and terminate the lease,
   without prejudice to the Landlord's other rights). The text is fixed in the notification, not
