@@ -65,6 +65,7 @@ Refused with a **422**:
 | `transfer_date` | In the future |
 | `reference` | Already used by another transfer of the company |
 | `to_bank_account_id` | A landlord's or supplier's account with no owner to raise the voucher to |
+| `to_bank_account_id` | One of the company's own accounts, and the company has no system supplier (the `default_vendor` finance setting) to raise the voucher to ("Set the company's default supplier in the finance settings: a transfer into one of the company's own accounts is paid to it.") |
 
 Example request:
 
@@ -118,12 +119,15 @@ and are matched in [reconciliation](bank-statement-reconciliation.md) like any o
 
 Each transfer is raised with a payment voucher (`payment_voucher` on the transfer, with its `id`,
 `payable_as` and `status`; on the voucher, `bank_transfer_id` and `bank_transfer`). Open it on the
-page `payable_as` names: `landlord`, `vendor`, or `other` for one of the company's own accounts. It
-is a record of the transfer:
+page `payable_as` names: `landlord` or `vendor` (`other` only on vouchers raised before
+2026-12-01). It is a record of the transfer:
 
-- **Payee**: the owner of the **To** account. For one of the company's own accounts, that is the
-  company, through the user who owns it (`payable_as: "other"`). For a landlord's or supplier's
-  account, that landlord or supplier (`payable_as: "landlord"` or `"vendor"`).
+- **Payee**: the owner of the **To** account. For one of the company's own accounts (`type: "system"`),
+  that is the company's **system supplier**, the user in the `default_vendor` finance setting that
+  the company's own fees are billed from (`payable_as: "vendor"`). For a landlord's or supplier's
+  account, that landlord or supplier (`payable_as: "landlord"` or `"vendor"`). Until 2026-12-01 a
+  system account's voucher went to the user who owns the company (`payable_as: "other"`), and a
+  company with no owner user could not transfer into its own accounts.
 - **Accounts**: `debit_bank_account` is the From account (money paid out of it),
   `credit_bank_account` the To account.
 - **Amount, currency, `transaction_number`**: the transfer's amount, currency and `reference`.

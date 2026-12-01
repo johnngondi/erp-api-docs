@@ -422,12 +422,17 @@ Endpoints (prefixed with `/api/v1/app/{company}/property-management/settings`):
 - `GET /finance/banks/accounts/{account}`
 - `PUT/PATCH /finance/banks/accounts/{account}`
 - `DELETE /finance/banks/accounts/{account}`
+- `POST /finance/banks/accounts/{account}/set-default`
+
+On the staff app these pages live under the **Accounting** menu (Bank Accounts, Bank Transfers,
+Customer Invoices), no longer under Settings → Finance. The endpoints did not move.
 
 List query support:
 
 - Filters:
   - `filter[search]` (matches account name and account number; comma-separated values are accepted)
   - `filter[type]`, `filter[status]`, `filter[user_group_id]`, `filter[user_id]`, `filter[bank_branch_id]` — exact match
+  - `filter[is_default]` — `true` or `false`
   - `filter[created_at]` — matches the creation date (`YYYY-MM-DD`), ignoring the time
 - Sort:
   - `sort=id,account_name,status`
@@ -481,6 +486,41 @@ On the edit form:
 - **Account number:** when it is changed, ask for it a second time, as on create, and **block
   pasting** into the confirmation field.
 - **Submit:** ask the user to confirm they want to edit the bank account before sending.
+
+#### Default bank account (`is_default`)
+
+Every account carries `is_default` (boolean). There is at most one default per **owner and user
+group**:
+
+| Account | Its default scope |
+|---|---|
+| A landlord's or supplier's (`type: "user"`) | The same `user_id` **and** `user_group_id`. A user who is both a landlord and a supplier has one default as landlord and another as supplier |
+| The company's own (`type: "system"`) | The company's own accounts |
+
+`POST /finance/banks/accounts/{account}/set-default` (no body, `update-bank-account` or the
+account's creator) makes the account the default of its scope and unsets the one that was. It
+returns `{ "message": "Default bank account set successfully.", "bank_account": {…} }`. Setting the
+account that is already the default changes nothing. **422** on `account` when the account is not
+active ("Only an active bank account can be the default.").
+
+The default also moves on its own:
+
+- **Create:** a new active account is the default when its scope has none yet.
+- **Deactivate or delete the default:** it stops being the default, and the oldest remaining active
+  account of the scope takes over (none if there is none).
+- **Owner change:** an account moved to a scope that already has a default stops being the default;
+  the scope it left gets its oldest active account as the default.
+
+Reading a user's default for a group (`BankAccount::defaultFor($userId, $userGroupId)`): the user's
+default in that group, else whichever account is the user's default in any group, else none. So a
+landlord who is also a supplier but holds one account gets it as both.
+
+Existing installs: the `2026_12_01_120000_add_is_default_to_bank_accounts` migration marks the
+oldest active account of every scope as its default.
+
+On the bank accounts list, show a **Default** badge on default rows and a **Set as default** row
+action on active, non-default rows (hidden without `permissions.update`); the account page shows the
+same badge and action.
 
 The response embeds the selected `currency` (`id`, `name`, `code`) and the linked methods under `payment_methods`. Each `payment_methods` item has:
 
