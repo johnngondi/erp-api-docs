@@ -201,6 +201,7 @@ List query support:
   - `filter[tax_id]`, `filter[hs_code]`, `filter[name]`, `filter[status]`
   - `filter[is_autobilled]`, `filter[is_a_charge]`, `filter[is_land_fee_charge]`, `filter[is_utility_charge]`
   - `filter[is_legal_fees_deposit]`, `filter[is_deposit]`
+  - `filter[is_activation_fee]` — **exact**: `1`/`true` or `0`/`false`
 - Sort:
   - `sort=tax_id,hs_code,name,status,sort_order,id`
   - Default: `sort_order`, then `id` - the order every component list is offered in
@@ -218,6 +219,7 @@ Create/Update payload (`LeaseComponentData`):
 | `is_autobilled` | No | boolean | Defaults to `true` |
 | `is_legal_fees_deposit` | No | boolean | Marks the component legal fees are billed against. Omit it and the stored value is left alone. |
 | `is_deposit` | No | boolean | Marks the component as a deposit. Omit it and the stored value is left alone. |
+| `is_activation_fee` | No | boolean | Billable on an activation lease. Activation leases offer and accept only these components. Omit it and the stored value is left alone. |
 | `sort_order` | No | integer | Position in component lists, minimum `1`. Omitted on create, the component goes last; omitted on update, the stored value is left alone. |
 
 Response item shape (`LeaseComponentResource`):
@@ -238,6 +240,7 @@ Response item shape (`LeaseComponentResource`):
 | `is_a_charge` | boolean | Billed as a charge rather than a rate |
 | `is_land_fee_charge` | boolean | Land rate / land rent |
 | `is_utility_charge` | boolean | Metered utility |
+| `is_activation_fee` | boolean | Billable on an activation lease (the only components an activation lease offers) |
 | `sort_order` | integer | Position in component lists |
 | `status` | object | `{ value, color }` |
 

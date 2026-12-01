@@ -197,7 +197,7 @@ or type filter, or a date filter without its range, so these conventions hold fo
 | `settings/fleet/vehicle-categories` | `id` | `created_between` | `created_at` | `name` | — |
 | `settings/fleet/vehicle-makes` | `id`, `vehicle_model_id` | `created_between` | `created_at` | `name`, `description` | — |
 | `settings/fleet/vehicle-models` | `id` | `created_between` | `created_at` | `name`, `description` | — |
-| `settings/lease-management/lease-components` | `tax_id`, `status` | — | — | `hs_code`, `name`, `is_autobilled`, `is_a_charge`, `is_land_fee_charge`, `is_utility_charge`, `is_legal_fees_deposit`, `is_deposit` | `search` |
+| `settings/lease-management/lease-components` | `tax_id`, `status`, `is_activation_fee` | — | — | `hs_code`, `name`, `is_autobilled`, `is_a_charge`, `is_land_fee_charge`, `is_utility_charge`, `is_legal_fees_deposit`, `is_deposit` | `search` |
 | `settings/power-management/fuel-types` | `id`, `status` | `created_between` | `created_at` | `name`, `description`, `co2_per_kwh` | — |
 | `settings/power-management/power-source-types` | `id`, `power_source_fuel_type` | `created_between` | `created_at` | `name`, `description` | — |
 | `settings/procurement/inventory-categories` | `id`, `expense_type_id`, `expense_sub_type_id` | — | — | `name` | — |

@@ -238,7 +238,7 @@ Creates the lease and its first invoice in one request. Needs `create-lease` and
 | `currency_id` | No | integer | Defaults to the property's reporting currency |
 | `due_at` | No | date (`YYYY-MM-DD`) | The first invoice's due date; today when omitted |
 | `items` | Yes, at least one | array | The first invoice's lines |
-| `items[].lease_component_id` | Yes | integer | Any active component, Rent, Service Charge and Deposit included (the same list as `GET /leases/{lease}/invoice-components`) |
+| `items[].lease_component_id` | Yes | integer | An active **activation fee** component (`is_activation_fee: true`), e.g. Activation Fees, Penalties, Short Term Parking. Load the choices with `GET /settings/lease-management/lease-components?filter[is_activation_fee]=1&filter[status]=active`. Any other component answers 422 on `items.{n}.lease_component_id` |
 | `items[].amount` | Yes | number, > 0 | Excluding tax |
 | `items[].tax_id` | Yes | integer | |
 | `items[].notes` | No | string, up to 255 | Printed on the line; the component's name when empty |
@@ -255,9 +255,8 @@ Example request:
   "facility_id": 14,
   "description": "Activation station, basement parking B2",
   "items": [
-    { "lease_component_id": 1, "amount": 85000, "tax_id": 1, "notes": "November 2026" },
-    { "lease_component_id": 2, "amount": 12500, "tax_id": 1, "notes": "November 2026" },
-    { "lease_component_id": 11, "amount": 170000, "tax_id": 3, "notes": "2 months' rent" }
+    { "lease_component_id": 41, "amount": 85000, "tax_id": 1, "notes": "November 2026" },
+    { "lease_component_id": 43, "amount": 12500, "tax_id": 1, "notes": "Bay B2-14, 3 days" }
   ]
 }
 ```
@@ -291,7 +290,8 @@ Example response (abridged):
 ### After it is created
 
 - **More invoices:** the normal Create Invoice screen (`POST /invoices` with
-  `items[].lease_component_id`). Any active component can be billed on an activation lease; see
+  `items[].lease_component_id`). Only activation fee components (`is_activation_fee: true`) can be
+  billed on an activation lease; see
   [Invoices](invoices.md#components-a-manual-invoice-can-bill).
 - **Credit notes, receipts, statement:** as on any lease.
 - **Refused on an activation lease** (422): adding a space or lease item (`POST

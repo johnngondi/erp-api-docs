@@ -396,10 +396,25 @@ A lease with no spaces at all answers 422 on `lease_id`, since there is nothing 
 inactive catalogue component answers 422 on its item.
 
 An **activation lease** (`lease_type` `activation`, see [Activation leases](leases.md#activation-leases))
-is the exception to the whole table: it has no spaces and no billing cycle, so **any active
-component** can be invoiced on it, Rent, Service Charge, Parking, Signage and Deposit included. Its
-lines sit on one lease item with no space, at a cost of `0`, and `invoice-components` returns every
-component with `selectable: true` and `facility_space: null`.
+is the exception to the whole table: it has no spaces and no billing cycle, so it bills **only the
+activation fee components**: active components with `is_activation_fee: true` (see [Lease
+Components](../settings.md)), e.g. Activation Fees, Penalties and Short Term Parking. Its lines sit
+on one lease item with no space, at a cost of `0`, and `invoice-components` returns only those
+components, each with `selectable: true` and `facility_space: null`. A component the lease already
+carries from before is listed too, so an older invoice stays editable.
+
+Any other component on an activation lease answers **422** on its item:
+
+```json
+{
+  "message": "Rent is not an activation fee component, so it cannot be invoiced on an activation lease.",
+  "errors": {
+    "items.0.lease_component_id": [
+      "Rent is not an activation fee component, so it cannot be invoiced on an activation lease."
+    ]
+  }
+}
+```
 
 ### Which leases can be invoiced
 
