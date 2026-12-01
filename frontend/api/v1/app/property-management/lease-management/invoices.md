@@ -35,6 +35,8 @@ Supported query params:
   - **Partial** (`LIKE`): `filter[due_at]`, `filter[created_at]`
   - **Date range**: `filter[created_between]`, `filter[due_between]` — see below
   - **Fiscal**: `filter[etr_status]`, `filter[cu_validation_status]` — see below
+  - **Kind**: `filter[utility]=true|false` (utility billing invoices or every other invoice),
+    `filter[reversed]`, `filter[reissued]` — see [Utility invoices](#utility-invoices)
 - Sort:
   - `sort=id,due_at,created_at,amount,tax,total,paid,balance`
 - Include: not supported
@@ -898,6 +900,22 @@ same amount instead (see the credit notes doc). That invoice carries
 **`reissued_from_credit_note_id`** (`null` on every other invoice), and
 **`filter[reissued]=true|false`** filters on it. Its notes and statement line read
 `INV#{id} - Re-issued for cancelled ETR signed CN#{creditNoteId} - {credit note notes}`.
+
+### Utility invoices
+
+An invoice raised by a utility billing run (meter readings) carries **`utility_billing_id`**, the
+run that raised it. Every other invoice (rent, service charge, manual, re-issued) has none, so the
+field is **absent** from the row, because null values are stripped from responses.
+
+**`filter[utility]=true|false`** filters on it:
+
+```
+filter[utility]=true    utility invoices only
+filter[utility]=false   every other invoice
+```
+
+Leave it out for both. It combines with every other filter, for example
+`filter[utility]=true&filter[status]=unpaid` for unpaid utility bills.
 
 ## Dispute Invoice
 
