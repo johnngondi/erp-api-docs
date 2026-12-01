@@ -42,7 +42,7 @@ on the fly.
   property in scope (only the selected ones when `facility_ids` is given), then the
   [`graphs`](#the-graphs-bucket) bucket last. There is **no `overall`** transaction bucket — the
   summaries carry the roll-up.
-- **Default tabs.** The screen opens on `summary_by_category` and `graphs` (the buckets declared
+- **Default tabs.** The screen opens on `summary_by_type` and `graphs` (the buckets declared
   `default: true` in [`GET /reports`](./README.md#default-tabs)), plus any `property_{id}` tab for a
   selected property. A request without `buckets` still returns every bucket.
 - **`all-properties` has runtime columns.** One column per expense category in scope, so read its

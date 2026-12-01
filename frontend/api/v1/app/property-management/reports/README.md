@@ -332,7 +332,7 @@ those instead of on every bucket:
 | Report | Default tabs (`default: true`) |
 |---|---|
 | `billings-and-collections` | `overall_b_c_by_tenant`, `graphs` |
-| `property-expenses` | `summary_by_category`, `graphs` |
+| `property-expenses` | `summary_by_type`, `graphs` |
 | `income-and-expenditure` | `overall` |
 | `facility-budget` | `overall` |
 | `management-fee` | `portfolio` |
