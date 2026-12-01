@@ -85,6 +85,8 @@ GET …/reports/suppliers/supplier-withholding?period_from=2026-03-01&period_to=
 
 ## Buckets
 
+**Default tabs:** `overview` (the screen opens on it; the API without `buckets` still returns every bucket — see [Default tabs](./README.md#default-tabs)).
+
 Always in this order:
 
 | `bucket` | When | `header.label` | Rows |

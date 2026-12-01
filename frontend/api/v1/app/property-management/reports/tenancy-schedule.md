@@ -93,6 +93,8 @@ report takes:
 
 ## Buckets
 
+**Default tabs:** none — all buckets (no bucket is declared `default: true`, so the Tabs filter starts empty; see [Default tabs](./README.md#default-tabs)).
+
 - **Exactly one property selected** → exactly **one** `property_{id}` bucket (optionally rooted at
   the selected blocks / wings / floors).
 - **Otherwise** (none or several selected) → **one `property_{id}` bucket per property** in scope,

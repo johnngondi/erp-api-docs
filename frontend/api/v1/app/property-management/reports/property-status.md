@@ -44,6 +44,8 @@ one property selected it sits on `header.property.currency` instead.
 
 ## Buckets
 
+**Default tabs:** `all-properties` (the screen opens on it; the API without `buckets` still returns every bucket — see [Default tabs](./README.md#default-tabs)).
+
 Always in this order:
 
 | `bucket` | `header.label` | Rows |

@@ -78,6 +78,8 @@ are filled from [`GET …/reports/filter-options/structure`](./README.md#picking
 
 ## Buckets
 
+**Default tabs:** `all-properties` (the screen opens on it; the API without `buckets` still returns every bucket — see [Default tabs](./README.md#default-tabs)).
+
 Three levels, always in this order:
 
 | `bucket` | `header.label` | Rows |

@@ -129,6 +129,8 @@ screen.
 
 ## Buckets
 
+**Default tabs:** `overview` (the screen opens on it; the API without `buckets` still returns every bucket — see [Default tabs](./README.md#default-tabs)).
+
 | `bucket` | When | `header.label` | Rows |
 |---|---|---|---|
 | `overview` | always, first | `Input VAT` | every bill in scope, ordered by supplier, then posting date, then bill, then a `Total` row |

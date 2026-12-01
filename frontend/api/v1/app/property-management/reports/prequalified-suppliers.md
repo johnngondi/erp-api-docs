@@ -84,6 +84,8 @@ GET …/reports/suppliers/prequalified-suppliers?expense_type_ids[]=3&expense_ty
 
 ## Buckets
 
+**Default tabs:** none — all buckets (no bucket is declared `default: true`, so the Tabs filter starts empty; see [Default tabs](./README.md#default-tabs)).
+
 In this order:
 
 | `bucket` | `header.label` | When | One row per… |

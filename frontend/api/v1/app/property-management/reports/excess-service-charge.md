@@ -61,6 +61,8 @@ Money is shown as stored, in each property's reporting currency — nothing is c
 
 ## Buckets
 
+**Default tabs:** `summary_by_properties` (the screen opens on it; the API without `buckets` still returns every bucket — see [Default tabs](./README.md#default-tabs)).
+
 Always in this order:
 
 | `bucket` | `header.label` | Rows |

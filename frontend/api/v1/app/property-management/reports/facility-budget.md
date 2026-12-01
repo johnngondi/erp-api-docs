@@ -115,6 +115,8 @@ Beyond the shared header fields, this report adds:
 
 ## Buckets
 
+**Default tabs:** `overall` (the screen opens on it, plus the `property_{id}` tab of any selected property; the API without `buckets` still returns every bucket — see [Default tabs](./README.md#default-tabs)).
+
 **Data-driven** — how many, and their ids, depend on the properties in scope. Read them from the
 `report` array; never assume a fixed set.
 

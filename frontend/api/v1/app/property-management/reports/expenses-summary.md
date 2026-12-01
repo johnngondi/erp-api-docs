@@ -73,6 +73,8 @@ GET …/reports/suppliers/expenditure-reports/expenses-summary?period_from=2026-
 
 ## Buckets
 
+**Default tabs:** `expense-types` (the screen opens on it; the API without `buckets` still returns every bucket — see [Default tabs](./README.md#default-tabs)).
+
 | `bucket` | `header.label` | One row per… |
 |---|---|---|
 | `expense-categories` | `By Expense Category` | expense category, then a `Total` subtotal row |

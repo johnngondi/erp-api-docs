@@ -299,9 +299,103 @@ to expect.
   "when": "one per property in scope, sorted by name",   // "always", or the condition it appears under
   "description": "That property's expenses one per row plus a totals row, in its reporting currency …",
   "dynamic_columns": null,                    // prose describing runtime columns, or null when the columns are fixed
+  "default": false,                           // true when the UI preselects this tab — see "Default tabs" below
+  "kind": "table",                            // "table" (default) or "charts" — see "The charts bucket" below
   "fields": [ /* the static column definitions, exactly as the response will carry them */ ]
 }
 ```
+
+`default` (boolean, `false` when the report does not declare it) and `kind` (`table` | `charts`) are on
+**every** entry. Neither changes what the API returns.
+
+### Default tabs
+
+A report's buckets are its tabs. A report may mark some of them `default: true`, and the UI opens on
+those instead of on every bucket:
+
+- **Selection.** The Tabs (`buckets`) filter is preselected with every declared literal bucket that has
+  `default: true`, **plus the dynamic bucket ids of the landlords and properties picked in the
+  filters** — `property_12` when `facility_ids=[12]`, `landlord-3` when `landlord_ids=[3]` (use the
+  report's own spelling of the pattern). So filtering by a landlord or a property shows that
+  landlord's or property's tab next to the defaults.
+- **No default declared** ⇒ an empty selection, which means **all buckets**.
+- **The user can add or remove any tab.** When the landlord or property filters change and the user has
+  not hand-edited the tabs, the default selection is recomputed. If they have, only the dynamic ids of
+  the added or removed landlords and properties are added or removed. **Reset** returns to the default
+  selection.
+- **Fallback.** If a run made with an automatic (default) selection returns no buckets, the UI re-runs
+  without `buckets`.
+- **The API is unchanged.** A request without `buckets` still returns **every** bucket, so the MCP
+  server, tests and older callers see what they always saw. Defaults are a UI convention carried by
+  discovery, not a server-side filter.
+
+| Report | Default tabs (`default: true`) |
+|---|---|
+| `billings-and-collections` | `overall_b_c_by_tenant`, `graphs` |
+| `property-expenses` | `summary_by_category`, `graphs` |
+| `income-and-expenditure` | `overall` |
+| `facility-budget` | `overall` |
+| `management-fee` | `portfolio` |
+| `property-status` | `all-properties` |
+| `excess-service-charge` | `summary_by_properties` |
+| `expenses-summary` | `expense-types` |
+| `supplier-withholding` | `overview` |
+| `supplier-contracts` | `overview` |
+| `prequalified-suppliers` | none — all buckets |
+| `vat-analysis-input` | `overview` |
+| `property-collections` | `overall` |
+| `collections-summary` | `all-properties` |
+| `ageing-report` | `properties-summary` |
+| `debtors-listing` | `overall` |
+| `tenancy-schedule` | none — all buckets |
+
+Single-bucket reports declare no default: they always show everything.
+
+### The charts bucket (`kind: charts`)
+
+A bucket with `kind: charts` has no table. It still has the usual five keys, but its data sits in
+`header.charts`, and `fields`, `items` and `summary` are empty:
+
+```json
+{
+  "bucket": "graphs",
+  "header": {
+    "label": "Graphs",
+    "kind": "charts",
+    "currency": { "code": "KES", "name": "Kenya Shilling" },
+    "charts": [
+      {
+        "key": "billings_by_component", "label": "Billings by Component", "total": 1250000.0,
+        "slices": [
+          { "key": "component_4", "label": "Rent", "value": 1000000.0 },
+          { "key": "vat", "label": "VAT", "value": 160000.0 }
+        ]
+      }
+    ]
+  },
+  "fields": [],
+  "items": [],
+  "summary": {}
+}
+```
+
+- `header.kind` is `charts` and `header.currency` names the currency every `value` and `total` is in.
+- Each chart is `{ key, label, total, slices[] }`; a slice is `{ key, label, value }`. Slices with a
+  zero or negative value are dropped and the rest are ordered by value, largest first. More than 10
+  slices become the top 9 plus one `Other`. A chart with nothing to show is still emitted, with
+  `slices: []` and `total: 0`.
+- It is `sortable: false` (no `header.sort`, no `serial`), and the `graphs` buckets are always
+  produced, last. They are `default: true`.
+- **Screen:** it is an ordinary tab titled by `header.label`, drawn as pie charts side by side
+  (stacked on a narrow screen), each with its title, a legend (colour, label, amount, % of the total)
+  and the total — not a table.
+- **Excel:** the bucket becomes a **Graphs** sheet: per chart a small table (label, amount, %) with a
+  total row, and a native pie chart beside it.
+- **PDF:** the bucket prints as one landscape page with the charts side by side, each a pie with a
+  legend table (colour, label, amount, % of total) and a total line. It does not go through the
+  table fit/shrink rules.
+- Used today by [Billings & Collections](./billings-and-collections.md#the-graphs-bucket) and
+  [Property Expenses](./property-expenses.md#the-graphs-bucket).
 
 `fields` are the [column definitions](#fields--column-definitions) the report declares up front
 (`label`, `key`, `format`, `type`, `weight`, `background_color`, `alignment`, `visible`,
@@ -489,7 +583,7 @@ multi-property roll-ups). The twelve tenant reports also take the block / wing /
 |---|---|---|
 | `landlord_ids` | list of `users.id` | All landlords |
 | `facility_ids` | list of `facilities.id` | All properties |
-| `facility_type_id` | `facility_types.id` | All property types |
+| `facility_type_id` | `facility_types.id` | All property types — still accepted, but the UI no longer offers a property-type filter |
 | `properties_status` | enum `App\Enums\Status` (`active`, `inactive`, …) | Any property status |
 | `period_from` | date `Y-m-d` | **Start of the current month** |
 | `period_to` | date `Y-m-d` | **End of the current month** |
@@ -504,6 +598,10 @@ Rules that hold for **all** reports:
 - All filters are **optional** and passed as **flat** query params (not nested under `filter[...]`).
 - `null` (or an empty list) means "all" (for ids/types) or "any" (for statuses).
 - The period defaults to the **current month** when `period_from` / `period_to` are omitted.
+- **The UI no longer offers the property-type filter.** `facility_type_id` is still accepted and
+  validated exactly as before, so saved links and integrations keep working. The report filter bar
+  lists the landlord and property pickers, then the Tabs (`buckets`) picker, then the report's other
+  filters.
 - **Currency is never a filter.** It is resolved from the property's reporting currency
   (`facilities.reporting_currency_id`) and surfaced in the `header`. (A few landlord and supplier
   reports take a `currency_id` to convert a multi-property roll-up into — that is a conversion
@@ -571,7 +669,8 @@ multi-property report unless that property is selected. Where it applies:
 ## Selecting buckets — `buckets`
 
 By default a report returns every bucket it produces. `buckets` asks for **only some of them** —
-e.g. a UI that shows one tab at a time, or an export of just the summary:
+e.g. a UI that shows one tab at a time, or an export of just the summary. The UI fills it from the
+report's [default tabs](#default-tabs); the API itself never applies a default.
 
 ```
 GET …/reports/tenants/billings-and-collections?facility_ids[]=1&buckets[]=overview&buckets[]=billings
@@ -721,12 +820,48 @@ ageing profile whose rows are the bands. Such a bucket is declared `sortable: fa
 The bucket ids themselves are ordinary, so `buckets`, `columns` and the export treat it like any other.
 Each report's page says which of its buckets are `sortable: false`. Today they are Income &
 Expenditure and Facility Budget (all buckets), the Excess Service Charge statements, the `overall`
-buckets of Management Fee and Property Status, the Ageing Report's `overall` bands, Trial Balance
+bucket of Property Status, the [charts buckets](#the-charts-bucket-kind-charts), the Ageing Report's `overall` bands, Trial Balance
 and Tenancy Schedule. Tenancy Schedule is a tree: a tree bucket gets the same treatment, with
 `sortable: false` on every field and no `header.sort`.
 
 A single **field** can be `sortable: false` in a bucket that otherwise sorts. Don't offer a sort on
-that column.
+that column. The [`serial`](#serial-numbers--the--column) column is always one.
+
+### Serial numbers — the `#` column
+
+Every **sortable** table bucket starts with a reserved `serial` column and numbers its rows. It is
+added after sorting, so the numbers always read 1, 2, 3… in the order shown:
+
+```jsonc
+// first entry of `fields`
+{ "label": "#", "key": "serial", "format": "integer", "alignment": "right", "type": "normal",
+  "weight": "font-normal", "background_color": "none", "visible": true, "togglable": true, "sortable": false }
+// on each data row
+"serial": { "value": 1 }
+```
+
+- **Which buckets.** Every bucket that [can be sorted](#buckets-that-are-never-sorted) and is not a
+  charts bucket, unless its config says otherwise. Statement, matrix and tree buckets (Income &
+  Expenditure, Facility Budget, Trial Balance, the Excess Service Charge statements, the Tenancy
+  Schedule tree, single-row overalls) have no `serial`.
+- **Which rows.** The rows the sorter moves — `normal` rows with no `col_span > 1` cell. Totals,
+  subtotals and banner rows get **no** `serial` cell (a missing key is an empty cell). Numbering
+  restarts in each bucket. Property Expenses' `summary_by_type` numbers its sub-type rows
+  continuously across the type banners.
+- **Reserved key.** No report column may be called `serial`. It is never sortable, so asking to sort
+  by it is dropped like any unsortable key.
+- **Hidden like any column.** It is `togglable`, so the user can hide it, and a
+  [`columns[{bucket}]`](#choosing-columns--columns) list that leaves `serial` out hides it. The
+  exports print it like any visible column.
+- Field lists in this documentation start with `serial` wherever the bucket is sortable; per-report
+  column tables mention it once and leave it out of the rest.
+
+### Every column is togglable
+
+Static columns are `togglable: true` by default, so any configured column can be hidden or shown from
+the column picker. A column a report wants fixed says `togglable: false` itself. A report can also
+ship a column hidden: Billings & Collections' `landlord_identifier` and `invoice_numbers` are
+`visible: false` in every bucket, so they only print once the user turns them on.
 
 ### Sorting from the column headers
 
@@ -1092,7 +1227,7 @@ per report, so predictability beats leanness here.
 | Key | Type | Notes |
 |---|---|---|
 | `bucket` | string | Stable machine id, unique within the report (e.g. `overview`, `property_1`, `overall`). Use it as a React key / deep-link target — **don't parse it for meaning**. |
-| `header` | object | Info about this bucket. Always carries `label` (see below). Every sortable bucket also carries [`sort`](#headersort--the-order-a-bucket-is-in). A report may add more. |
+| `header` | object | Info about this bucket. Always carries `label` (see below). Every sortable bucket also carries [`sort`](#headersort--the-order-a-bucket-is-in); a [charts bucket](#the-charts-bucket-kind-charts) carries `kind` and `charts`. A report may add more. |
 | `fields` | array | This bucket's column definitions, in display order. |
 | `items` | array | This bucket's rows. |
 | `summary` | object | Bucket-level KPI scalars. May be `{}` — never `[]`. |
@@ -1276,7 +1411,8 @@ The generic algorithm the reusable frontend template implements, for any report:
 1. Read `header.property.currency` (or top-level `header.currency` fallback) for money formatting;
    show `header.period` and active `header.filters` as the report scope.
 2. Iterate `report` **in array order** — that is the display order. Title each bucket from its
-   `header.label`; key it by `bucket`. Then build that bucket's columns from its own `fields`
+   `header.label`; key it by `bucket`. A bucket whose `header.kind` is `charts` is drawn from
+   `header.charts` as pies, not as a table (see [the charts bucket](#the-charts-bucket-kind-charts)). Then build that bucket's columns from its own `fields`
    **in order**; skip `visible: false` columns by default and expose `togglable: true` columns in a
    column picker (an `empty: true` column can say it has no values). Make `sortable: true` headers
    clickable when the bucket has a `header.sort`, and draw their arrows from `header.sort.applied`

@@ -72,6 +72,8 @@ GET …/reports/suppliers/supplier-contracts?supplier_id=42&contract_status=acti
 
 ## Buckets
 
+**Default tabs:** `overview` (the screen opens on it; the API without `buckets` still returns every bucket — see [Default tabs](./README.md#default-tabs)).
+
 Always both, in this order:
 
 | `bucket` | `header.label` | One row per… |

@@ -39,8 +39,12 @@ on the fly.
 
 - **Fixed summary buckets + data-driven property buckets.** Three summaries always come first
   (`summary_by_category`, `summary_by_type`, `all-properties`), then one `property_{id}` bucket per
-  property in scope (only the selected ones when `facility_ids` is given). There is **no
-  `overall`** transaction bucket — the summaries carry the roll-up.
+  property in scope (only the selected ones when `facility_ids` is given), then the
+  [`graphs`](#the-graphs-bucket) bucket last. There is **no `overall`** transaction bucket — the
+  summaries carry the roll-up.
+- **Default tabs.** The screen opens on `summary_by_category` and `graphs` (the buckets declared
+  `default: true` in [`GET /reports`](./README.md#default-tabs)), plus any `property_{id}` tab for a
+  selected property. A request without `buckets` still returns every bucket.
 - **`all-properties` has runtime columns.** One column per expense category in scope, so read its
   columns from `fields` — see [the all-properties bucket](#the-all-properties-bucket).
 - **The type summary is two-level.** In `summary_by_type` each expense type is a full-width **banner
@@ -63,7 +67,7 @@ All filters are **optional** and flat (not nested under `filter[...]`). The
 |---|---|---|
 | `landlord_ids` | list of `users.id` | All landlords (global) |
 | `facility_ids` | list of `facilities.id` | All properties (global) — drives which property buckets appear |
-| `facility_type_id` | `facility_types.id` | All property types (global) |
+| `facility_type_id` | `facility_types.id` | All property types (global; still accepted, but the screen no longer offers it) |
 | `properties_status` | enum `App\Enums\Status` | Any property status (global) |
 | `period_from` | date `Y-m-d` | Start of the current month (global) |
 | `period_to` | date `Y-m-d` | End of the current month (global) |
@@ -124,9 +128,15 @@ Beyond the shared header fields, this report adds:
 | `summary_by_type` | always | `Summary by Type` | a banner per type, then a row per sub-type, then a per-type subtotal row (+ a final totals row) | `label`, `amount`, `tax`, `total` |
 | `all-properties` | always | `All Properties` | property in scope (+ a `Total` subtotal row) | `property`, one `category_{id}` per category in scope, `tax`, `total` |
 | `property_{id}` | one per property in scope | the property's name | expense (+ a totals row) | `invoice_number`, `date`, `notes`, `vendor`, `category`, `expense_type`, `amount`, `tax`, `total`, `invoice` |
+| `graphs` | always, last | `Graphs` | — (no rows) | none — a [charts bucket](./README.md#the-charts-bucket-kind-charts), shown on screen, in Excel and in PDF; see [the graphs bucket](#the-graphs-bucket) |
+
+Every table bucket starts with the reserved `serial` column (label `#`) and numbers its rows; the
+column lists above leave it out. See [Serial numbers](./README.md#serial-numbers--the--column).
+`summary_by_type` numbers its **sub-type rows continuously** across the type banners (1, 2, 3… with no
+restart per type); banners, per-type subtotals and the final totals row get no `serial` cell.
 
 Order: the three summaries first (`summary_by_category`, `summary_by_type`, `all-properties`), then
-one `property_{id}` bucket per property **sorted by property name**.
+one `property_{id}` bucket per property **sorted by property name**, then `graphs`.
 
 Default row order per bucket (`header.sort.default`). Re-sort any of them with
 [`sort`](./README.md#sorting-rows--sort):
@@ -137,6 +147,9 @@ Default row order per bucket (`header.sort.default`). Re-sort any of them with
 | `summary_by_type` | **total, descending**: `["-total"]`, **within each expense type**. The types themselves are ordered by total descending, and that order is fixed. The type banners and per-type subtotals are anchors, so a sort reorders the sub-types under their own type and never moves a sub-type to another type ([how rows are ordered](./README.md#how-rows-are-ordered)) |
 | `all-properties` | property name: `["property"]` |
 | `property_{id}` | vendor, then date **newest first**: `["vendor", "-date"]`. Ties fall back to the order the report builds, newest date then highest id first. The `invoice` column is `sortable: false` |
+| `graphs` | not sorted (`sortable: false`, no `header.sort`) |
+
+`serial` is `sortable: false` in every bucket.
 
 Every bucket's closing totals row stays last. A sort key naming a `category_{id}` column the window
 does not produce is dropped. [`columns`](./README.md#choosing-columns--columns) picks the columns
@@ -151,6 +164,54 @@ Bucket `header` additions beyond the standard `label`:
 Each bucket's `summary` holds that bucket's own KPI scalars (same keys as the report-level `summary`;
 `all-properties` adds `property_count`).
 
+### The graphs bucket
+
+`graphs` is always produced, always **last**, and is a [charts bucket](./README.md#the-charts-bucket-kind-charts):
+`header.kind` is `charts`, `fields`, `items` and `summary` are empty, and the data is in
+`header.charts`. It shows **everywhere**: a Graphs tab with two pies on screen, a "Graphs" sheet in
+Excel (a data table per chart plus a native pie chart) and one landscape page in the PDF. It is `sortable: false` (no
+`header.sort`, no `serial`).
+
+| Chart `key` | `label` | Slices |
+|---|---|---|
+| `expenses_by_category` | Expenses by Category | one slice per expense category, the same figures as the `total` column of `summary_by_category` |
+| `expenses_by_type` | Expenses by Type | one slice per expense type, the same figures as the per-type subtotals of `summary_by_type` |
+
+Values are the `total` (**including tax**), in the summary buckets' target currency, which
+`header.currency` of the `graphs` bucket states, like the other summaries. Slice rules (zero and
+negative values dropped, ordered by value, top 9 plus `Other` past 10) are in
+[the shared contract](./README.md#the-charts-bucket-kind-charts).
+
+```json
+{
+  "bucket": "graphs",
+  "header": {
+    "label": "Graphs",
+    "kind": "charts",
+    "currency": { "code": "KES", "name": "Kenya Shilling" },
+    "charts": [
+      {
+        "key": "expenses_by_category", "label": "Expenses by Category", "total": 2515.0,
+        "slices": [
+          { "key": "category_2", "label": "Utilities", "value": 1480.0 },
+          { "key": "category_4", "label": "Repairs", "value": 1035.0 }
+        ]
+      },
+      {
+        "key": "expenses_by_type", "label": "Expenses by Type", "total": 2515.0,
+        "slices": [
+          { "key": "type_1", "label": "Electricity", "value": 1480.0 },
+          { "key": "type_2", "label": "Plumbing", "value": 1035.0 }
+        ]
+      }
+    ]
+  },
+  "fields": [],
+  "items": [],
+  "summary": {}
+}
+```
+
 ### The all-properties bucket
 
 A matrix of every property in scope against every expense category in scope, in the **target
@@ -158,6 +219,7 @@ currency** (like the other two summaries).
 
 | Column | `key` | `format` | Notes |
 |---|---|---|---|
+| # | `serial` | integer | reserved row number, not on the `Total` row |
 | Property | `property` | string | |
 | *(per category)* the category's name | `category_{id}` | money | pre-tax amount; `togglable: true`; carries `expense_category_id` |
 | Tax | `tax` | money | |
@@ -256,14 +318,15 @@ separately [below](#sample-all-properties-bucket).
         "bucket": "summary_by_category",
         "header": { "label": "Summary by Category", "currency": { "code": "KES", "name": "Kenya Shilling" } },
         "fields": [
+          { "label": "#", "key": "serial", "format": "integer", "type": "normal", "weight": "font-normal", "background_color": "none", "alignment": "right", "visible": true, "togglable": true, "sortable": false },
           { "label": "Category", "key": "label", "format": "string", "type": "normal", "weight": "font-normal", "background_color": "none", "alignment": "left", "visible": true, "togglable": false },
           { "label": "Amount", "key": "amount", "format": "money", "type": "normal", "weight": "font-normal", "background_color": "none", "alignment": "right", "visible": true, "togglable": false },
           { "label": "Tax", "key": "tax", "format": "money", "type": "normal", "weight": "font-normal", "background_color": "none", "alignment": "right", "visible": true, "togglable": false },
           { "label": "Total", "key": "total", "format": "money", "type": "grosstotal", "weight": "font-bold", "background_color": "none", "alignment": "right", "visible": true, "togglable": false }
         ],
         "items": [
-          { "label": { "value": "Utilities" }, "amount": { "value": 1300 }, "tax": { "value": 180 }, "total": { "value": 1480 }, "type": "normal" },
-          { "label": { "value": "Repairs" }, "amount": { "value": 900 }, "tax": { "value": 135 }, "total": { "value": 1035 }, "type": "normal" },
+          { "serial": { "value": 1 }, "label": { "value": "Utilities" }, "amount": { "value": 1300 }, "tax": { "value": 180 }, "total": { "value": 1480 }, "type": "normal" },
+          { "serial": { "value": 2 }, "label": { "value": "Repairs" }, "amount": { "value": 900 }, "tax": { "value": 135 }, "total": { "value": 1035 }, "type": "normal" },
           { "label": { "value": "Total" }, "amount": { "value": 2200 }, "tax": { "value": 315 }, "total": { "value": 2515 }, "type": "grosstotal", "background_color": "secondary" }
         ],
         "summary": { "total_amount": 2200, "total_tax": 315, "total": 2515, "expense_count": 4 }
@@ -272,6 +335,7 @@ separately [below](#sample-all-properties-bucket).
         "bucket": "summary_by_type",
         "header": { "label": "Summary by Type", "currency": { "code": "KES", "name": "Kenya Shilling" } },
         "fields": [
+          { "label": "#", "key": "serial", "format": "integer", "type": "normal", "weight": "font-normal", "background_color": "none", "alignment": "right", "visible": true, "togglable": true, "sortable": false },
           { "label": "Type / Sub-type", "key": "label", "format": "string", "type": "normal", "weight": "font-normal", "background_color": "none", "alignment": "left", "visible": true, "togglable": false },
           { "label": "Amount", "key": "amount", "format": "money", "type": "normal", "weight": "font-normal", "background_color": "none", "alignment": "right", "visible": true, "togglable": false },
           { "label": "Tax", "key": "tax", "format": "money", "type": "normal", "weight": "font-normal", "background_color": "none", "alignment": "right", "visible": true, "togglable": false },
@@ -279,12 +343,12 @@ separately [below](#sample-all-properties-bucket).
         ],
         "items": [
           { "label": { "value": "Electricity", "col_span": 4 }, "type": "subtotal", "background_color": "primary" },
-          { "label": { "value": "Metered" }, "amount": { "value": 800 }, "tax": { "value": 120 }, "total": { "value": 920 }, "type": "normal" },
-          { "label": { "value": "Standing" }, "amount": { "value": 400 }, "tax": { "value": 60 }, "total": { "value": 460 }, "type": "normal" },
-          { "label": { "value": "Other Electricity" }, "amount": { "value": 100 }, "tax": { "value": 0 }, "total": { "value": 100 }, "type": "normal" },
+          { "serial": { "value": 1 }, "label": { "value": "Metered" }, "amount": { "value": 800 }, "tax": { "value": 120 }, "total": { "value": 920 }, "type": "normal" },
+          { "serial": { "value": 2 }, "label": { "value": "Standing" }, "amount": { "value": 400 }, "tax": { "value": 60 }, "total": { "value": 460 }, "type": "normal" },
+          { "serial": { "value": 3 }, "label": { "value": "Other Electricity" }, "amount": { "value": 100 }, "tax": { "value": 0 }, "total": { "value": 100 }, "type": "normal" },
           { "label": { "value": "Electricity Subtotal" }, "amount": { "value": 1300 }, "tax": { "value": 180 }, "total": { "value": 1480 }, "type": "subtotal", "background_color": "secondary" },
           { "label": { "value": "Plumbing", "col_span": 4 }, "type": "subtotal", "background_color": "primary" },
-          { "label": { "value": "Pipes" }, "amount": { "value": 900 }, "tax": { "value": 135 }, "total": { "value": 1035 }, "type": "normal" },
+          { "serial": { "value": 4 }, "label": { "value": "Pipes" }, "amount": { "value": 900 }, "tax": { "value": 135 }, "total": { "value": 1035 }, "type": "normal" },
           { "label": { "value": "Plumbing Subtotal" }, "amount": { "value": 900 }, "tax": { "value": 135 }, "total": { "value": 1035 }, "type": "subtotal", "background_color": "secondary" },
           { "label": { "value": "Total" }, "amount": { "value": 2200 }, "tax": { "value": 315 }, "total": { "value": 2515 }, "type": "grosstotal", "background_color": "secondary" }
         ],
@@ -298,6 +362,7 @@ separately [below](#sample-all-properties-bucket).
           "currency": { "code": "KES", "name": "Kenya Shilling" }
         },
         "fields": [
+          { "label": "#", "key": "serial", "format": "integer", "type": "normal", "weight": "font-normal", "background_color": "none", "alignment": "right", "visible": true, "togglable": true, "sortable": false },
           { "label": "Invoice #", "key": "invoice_number", "format": "string", "type": "normal", "weight": "font-normal", "background_color": "none", "alignment": "left", "visible": true, "togglable": false },
           { "label": "Date", "key": "date", "format": "string", "type": "normal", "weight": "font-normal", "background_color": "none", "alignment": "left", "visible": true, "togglable": false },
           { "label": "Notes", "key": "notes", "format": "string", "type": "normal", "weight": "font-normal", "background_color": "none", "alignment": "left", "visible": true, "togglable": false },
@@ -310,9 +375,9 @@ separately [below](#sample-all-properties-bucket).
           { "label": "Invoice", "key": "invoice", "format": "string", "type": "normal", "weight": "font-normal", "background_color": "none", "alignment": "left", "visible": true, "togglable": false }
         ],
         "items": [
-          { "invoice_number": { "value": "INV-014" }, "date": { "value": "16 Jan, 2026" }, "notes": { "value": "Meter top-up" }, "vendor": { "value": "Kenya Power" }, "category": { "value": "Utilities" }, "expense_type": { "value": "Electricity" }, "amount": { "value": 800 }, "tax": { "value": 120 }, "total": { "value": 920 }, "invoice": { "value": { "file_name": "kplc-jan.pdf", "source_url": "https://…/api/v1/settings/file-management/uploads/0d9aab83-1355-44cc-bb3a-b1f821adb060/preview" } }, "type": "normal" },
-          { "invoice_number": { "value": "INV-021" }, "date": { "value": "16 Jan, 2026" }, "notes": { "value": "Pipe repair" }, "vendor": { "value": "AquaFix" }, "category": { "value": "Repairs" }, "expense_type": { "value": "Plumbing" }, "amount": { "value": 900 }, "tax": { "value": 135 }, "total": { "value": 1035 }, "invoice": { "value": null }, "type": "normal" },
-          { "invoice_number": { "value": "MF-2026-01" }, "date": { "value": "31 Jan, 2026" }, "notes": { "value": "Management fee Jan 2026" }, "vendor": { "value": "Propx Ltd" }, "category": { "value": "Management" }, "expense_type": { "value": "Management Fee" }, "amount": { "value": 500 }, "tax": { "value": 60 }, "total": { "value": 560 }, "invoice": { "value": { "id": 12, "number": "CI0012", "status": "verified", "export_url": "https://…/api/v1/app/1/property-management/finance/customer-invoices/12/export?format=pdf" } }, "type": "normal" },
+          { "serial": { "value": 1 }, "invoice_number": { "value": "INV-014" }, "date": { "value": "16 Jan, 2026" }, "notes": { "value": "Meter top-up" }, "vendor": { "value": "Kenya Power" }, "category": { "value": "Utilities" }, "expense_type": { "value": "Electricity" }, "amount": { "value": 800 }, "tax": { "value": 120 }, "total": { "value": 920 }, "invoice": { "value": { "file_name": "kplc-jan.pdf", "source_url": "https://…/api/v1/settings/file-management/uploads/0d9aab83-1355-44cc-bb3a-b1f821adb060/preview" } }, "type": "normal" },
+          { "serial": { "value": 2 }, "invoice_number": { "value": "INV-021" }, "date": { "value": "16 Jan, 2026" }, "notes": { "value": "Pipe repair" }, "vendor": { "value": "AquaFix" }, "category": { "value": "Repairs" }, "expense_type": { "value": "Plumbing" }, "amount": { "value": 900 }, "tax": { "value": 135 }, "total": { "value": 1035 }, "invoice": { "value": null }, "type": "normal" },
+          { "serial": { "value": 3 }, "invoice_number": { "value": "MF-2026-01" }, "date": { "value": "31 Jan, 2026" }, "notes": { "value": "Management fee Jan 2026" }, "vendor": { "value": "Propx Ltd" }, "category": { "value": "Management" }, "expense_type": { "value": "Management Fee" }, "amount": { "value": 500 }, "tax": { "value": 60 }, "total": { "value": 560 }, "invoice": { "value": { "id": 12, "number": "CI0012", "status": "verified", "export_url": "https://…/api/v1/app/1/property-management/finance/customer-invoices/12/export?format=pdf" } }, "type": "normal" },
           { "invoice_number": { "value": "Total", "col_span": 6 }, "amount": { "value": 2200 }, "tax": { "value": 315 }, "total": { "value": 2515 }, "type": "grosstotal", "background_color": "secondary" }
         ],
         "summary": { "total_amount": 2200, "total_tax": 315, "total": 2515, "expense_count": 4 }
@@ -333,6 +398,7 @@ row has no `category_4` key.
   "bucket": "all-properties",
   "header": { "label": "All Properties", "currency": { "code": "KES", "name": "Kenya Shilling" } },
   "fields": [
+    { "label": "#", "key": "serial", "format": "integer", "type": "normal", "weight": "font-normal", "background_color": "none", "alignment": "right", "visible": true, "togglable": true, "sortable": false },
     { "label": "Property", "key": "property", "format": "string", "type": "normal", "weight": "font-normal", "background_color": "none", "alignment": "left", "visible": true, "togglable": false },
     { "label": "Repairs", "key": "category_4", "format": "money", "type": "normal", "weight": "font-normal", "background_color": "none", "alignment": "right", "visible": true, "togglable": true, "expense_category_id": 4 },
     { "label": "Utilities", "key": "category_2", "format": "money", "type": "normal", "weight": "font-normal", "background_color": "none", "alignment": "right", "visible": true, "togglable": true, "expense_category_id": 2 },
@@ -340,8 +406,8 @@ row has no `category_4` key.
     { "label": "Total", "key": "total", "format": "money", "type": "grosstotal", "weight": "font-bold", "background_color": "none", "alignment": "right", "visible": true, "togglable": false }
   ],
   "items": [
-    { "property": { "value": "ACK Gardens" }, "category_4": { "value": 900 }, "category_2": { "value": 800 }, "tax": { "value": 255 }, "total": { "value": 1955 }, "type": "normal" },
-    { "property": { "value": "Beta House" }, "category_2": { "value": 100 }, "tax": { "value": 16 }, "total": { "value": 116 }, "type": "normal" },
+    { "serial": { "value": 1 }, "property": { "value": "ACK Gardens" }, "category_4": { "value": 900 }, "category_2": { "value": 800 }, "tax": { "value": 255 }, "total": { "value": 1955 }, "type": "normal" },
+    { "serial": { "value": 2 }, "property": { "value": "Beta House" }, "category_2": { "value": 100 }, "tax": { "value": 16 }, "total": { "value": 116 }, "type": "normal" },
     { "property": { "value": "Total" }, "category_4": { "value": 900 }, "category_2": { "value": 900 }, "tax": { "value": 271 }, "total": { "value": 2071 }, "type": "subtotal", "background_color": "secondary" }
   ],
   "summary": { "total_amount": 1800, "total_tax": 271, "total": 2071, "expense_count": 3, "property_count": 2 }

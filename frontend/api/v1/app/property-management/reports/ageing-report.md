@@ -93,6 +93,8 @@ are filled from [`GET …/reports/filter-options/structure`](./README.md#picking
 
 ## Buckets
 
+**Default tabs:** `properties-summary` (the screen opens on it; the API without `buckets` still returns every bucket — see [Default tabs](./README.md#default-tabs)).
+
 | `bucket` | `header.label` | Rows |
 |---|---|---|
 | `overall` | `Portfolio Ageing Profile` | one row **per band**, then a `grosstotal` Total row |

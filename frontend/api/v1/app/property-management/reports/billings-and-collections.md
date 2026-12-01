@@ -32,7 +32,12 @@ everything they **paid** for a period, with the opening (brought-forward) and cl
 
 `GET /api/v1/app/{company}/property-management/reports/tenants/billings-and-collections`
 
-Returns a `header`, a `report` array of four or five buckets, and a report-level `summary`.
+Returns a `header`, a `report` array of five or six buckets (the last is the
+[`graphs`](#the-graphs-bucket) bucket), and a report-level `summary`.
+
+**Default tabs.** The screen opens on `overall_b_c_by_tenant` and `graphs` (the buckets declared
+`default: true` in [`GET /reports`](./README.md#default-tabs)), plus the `buckets` the user adds. The
+API itself is unchanged: a request without `buckets` returns every bucket.
 
 ### Filters (query params)
 
@@ -44,7 +49,7 @@ apply; this report adds three more:
 |---|---|---|
 | `landlord_ids` | list of `users.id` | All landlords (global) |
 | `facility_ids` | list of `facilities.id` | All properties (global) |
-| `facility_type_id` | `facility_types.id` | All property types (global) |
+| `facility_type_id` | `facility_types.id` | All property types (global; still accepted, but the screen no longer offers it) |
 | `properties_status` | enum `App\Enums\Status` | Any property status (global) |
 | `period_from` | date `Y-m-d` | Start of the current month (global) |
 | `period_to` | date `Y-m-d` | End of the current month (global) |
@@ -107,7 +112,7 @@ It has no space, so it is out of every block / wing / floor run, like any lease 
 
 ## The buckets
 
-They always come back in this order. Five of them are fixed; `summary_by_property` is the one
+They always come back in this order, with `graphs` last. Six of them are fixed; `summary_by_property` is the one
 bucket that varies with the filters — it leads the list **unless exactly one property is selected**, and
 is dropped when exactly one property is selected (it would just restate the `overview` Total row).
 Read the order from the `bucket` keys rather than assuming an index.
@@ -120,13 +125,19 @@ Read the order from the `bucket` keys rather than assuming an index.
 | `summary_by_account` | Summary by Account | lease | overview columns **plus** per-account `account_{id}_billings` (before `total_billings`) and `account_{id}_collections` (before `total_collections`) |
 | `billings` | Billings | lease | `lease_id`, `landlord_identifier`, `name`, `property`, `total_sqft`*, `invoice_numbers`, `balance_bf`, per-component `component_{id}` (before `total_amount`), `total_amount`, `total_tax`, `gross_total`, `balance_cf` |
 | `collections` | Collections | lease | same shape as `billings`, for money received — without `invoice_numbers` |
+| `graphs` | Graphs | — (no rows) | a [charts bucket](./README.md#the-charts-bucket-kind-charts): two pies in `header.charts`, shown on screen, in Excel and in PDF — see [The graphs bucket](#the-graphs-bucket) |
+
+Every bucket except `graphs` starts with the reserved **`serial`** column (label `#`) and gives each
+lease or property row a `serial` cell — see [Serial numbers](./README.md#serial-numbers--the--column).
+The column lists above and below leave it out; it always comes first.
 
 Every lease bucket carries **`landlord_identifier`** (label `Landlord ID`, `format: string`,
 `togglable: true`) immediately after `lease_id`: what the landlord calls the tenant in their own
 system (`leases.landlord_identifier`). It is `null` when the lease has none, and `null` on every
-Total row, which names no lease. When no lease in the bucket has one, the column comes back
-[hidden as empty](./README.md#empty-columns-start-hidden) (`visible: false`, `empty: true`), and the
-user can still turn it on.
+Total row, which names no lease. **It ships `visible: false` in every bucket** (still togglable), so
+it no longer prints in the PDF or Excel unless the user turns it on and the export carries
+[`columns[…]`](./README.md#choosing-columns--columns). Turning it on shows it as before; when no lease
+in the bucket has a value it is also [`empty: true`](./README.md#empty-columns-start-hidden).
 
 Every lease bucket but `overall_b_c_by_tenant` also carries **`property`** (label `Property`,
 `format: string`, fixed: `togglable: false`) immediately after the tenant's `name`: the name of the
@@ -166,9 +177,10 @@ invoice has no number of its own, so the invoice **id** is the number, as on the
 a credit note behind a billing is listed after the invoices as `CN {id}` (`"9911, CN 412"`). Each
 kind is in ascending id order, and the list honours the `expense_category_id` /
 `lease_component_id` filters, so it names exactly the documents whose lines make up the row's
-`total_billings`. A lease with no billing in the period has `null`, as does every Total row. When no
-lease in the bucket has one, the column comes back
-[hidden as empty](./README.md#empty-columns-start-hidden). It is not a sum: the same invoice can
+`total_billings`. A lease with no billing in the period has `null`, as does every Total row. **It
+ships `visible: false` in every bucket that carries it** (still togglable), like `landlord_identifier`
+above; when no lease in the bucket has one it is also
+[`empty: true`](./README.md#empty-columns-start-hidden). It is not a sum: the same invoice can
 appear on several leases' rows only when it carries billings for each.
 
 Each bucket's `header` carries only the standard `label` — this report's buckets are sections of one
@@ -197,6 +209,57 @@ default and, like `summary_by_property`, carry the side suffix.
 [dynamic columns](./README.md#fields--column-definitions) described in the contract —
 `togglable: true`, each carrying its `account_id` / `component_id`.
 
+### The graphs bucket
+
+`graphs` is always produced, always **last**, and is a [charts bucket](./README.md#the-charts-bucket-kind-charts):
+`header.kind` is `charts`, `fields`, `items` and `summary` are empty, and the data is in
+`header.charts`. It shows **everywhere**: a Graphs tab with two pies on screen, a "Graphs" sheet in
+Excel (a data table per chart plus a native pie chart) and one landscape page in the PDF. It is `sortable: false`, so it
+has no `header.sort` and no `serial`.
+
+| Chart `key` | `label` | Slices |
+|---|---|---|
+| `billings_by_component` | Billings by Component | the period's billings **net of tax**, one slice per lease component (`component_{id}`), plus one `vat` slice (label `VAT`) |
+| `collections_by_component` | Collections by Component | the period's collections **net of tax**, one slice per component, plus one `vat` slice |
+
+Both use the same figures as the `Total` row of `overall_b_c_by_tenant`, so each chart's `total`
+reconciles with that row's `total_billings` / `total_collections`. Amounts are in the report currency
+(`header.currency`). The `expense_category_id` / `lease_component_id` filters narrow the charts as they
+narrow the tables. Slice rules (zero and negative values dropped, ordered by value, top 9 plus `Other`)
+are in [the shared contract](./README.md#the-charts-bucket-kind-charts).
+
+```json
+{
+  "bucket": "graphs",
+  "header": {
+    "label": "Graphs",
+    "kind": "charts",
+    "currency": { "code": "KES", "name": "Kenya Shilling" },
+    "charts": [
+      {
+        "key": "billings_by_component", "label": "Billings by Component", "total": 1250000.0,
+        "slices": [
+          { "key": "component_4", "label": "Rent", "value": 1000000.0 },
+          { "key": "component_7", "label": "Service Charge", "value": 90000.0 },
+          { "key": "vat", "label": "VAT", "value": 160000.0 }
+        ]
+      },
+      {
+        "key": "collections_by_component", "label": "Collections by Component", "total": 900000.0,
+        "slices": [
+          { "key": "component_4", "label": "Rent", "value": 720000.0 },
+          { "key": "component_7", "label": "Service Charge", "value": 60000.0 },
+          { "key": "vat", "label": "VAT", "value": 120000.0 }
+        ]
+      }
+    ]
+  },
+  "fields": [],
+  "items": [],
+  "summary": {}
+}
+```
+
 ### Row order
 
 Each bucket comes back in this default order unless the request sorts it with
@@ -208,8 +271,12 @@ report built, and every bucket's **Total** row stays last whatever the sort.
 | `summary_by_property` | property name, then property id: `["name", "facility_id"]` |
 | `overview`, `summary_by_account`, `billings`, `collections` | tenant, then property, then lease: `["name", "property", "lease_id"]` |
 | `overall_b_c_by_tenant` | tenant: `["name"]`. It has no `property` column to sort on, but its rows are built in property, tenant, lease order and ties keep that order, so it lists like the other lease buckets |
+| `graphs` | not sorted (`sortable: false`, no `header.sort`) |
 
-Every bucket is sortable on every column, the dynamic `component_{id}…` / `account_{id}…` columns
+The `serial` column is the exception to "every column": it is `sortable: false`. Numbers are assigned
+after sorting, so they always read 1, 2, 3… down the screen.
+
+Every table bucket is sortable on every column but `serial`, the dynamic `component_{id}…` / `account_{id}…` columns
 included. A sort key naming a component or account that is absent from a run is dropped, not
 rejected.
 
@@ -255,6 +322,8 @@ Following the shared vocabulary, this report sets:
 Trimmed to the `header`, one full bucket, and the `summary`. The other buckets follow the same
 five-key shape (see the bucket table above for their columns) and the same cell shape. This call
 passed `facility_ids[]=1`, so `summary_by_property` is absent and `overview` leads the array.
+`landlord_identifier` and `invoice_numbers` come back `visible: false`, and the Total row has no
+`serial` cell. The `graphs` bucket is shown in full [above](#the-graphs-bucket).
 
 ```json
 {
@@ -297,11 +366,12 @@ passed `facility_ids[]=1`, so `summary_by_property` is absent and `overview` lea
           "sort": { "applied": ["name", "property", "lease_id"], "default": ["name", "property", "lease_id"], "source": "default" }
         },
         "fields": [
+          { "label": "#", "key": "serial", "format": "integer", "type": "normal", "weight": "font-normal", "background_color": "none", "alignment": "right", "visible": true, "togglable": true, "sortable": false },
           { "label": "Lease", "key": "lease_id", "format": "id", "type": "normal", "weight": "font-normal", "background_color": "none", "alignment": "left", "visible": true, "togglable": false, "sortable": true },
-          { "label": "Landlord ID", "key": "landlord_identifier", "format": "string", "type": "normal", "weight": "font-normal", "background_color": "none", "alignment": "left", "visible": true, "togglable": true, "sortable": true },
+          { "label": "Landlord ID", "key": "landlord_identifier", "format": "string", "type": "normal", "weight": "font-normal", "background_color": "none", "alignment": "left", "visible": false, "togglable": true, "sortable": true },
           { "label": "Tenant", "key": "name", "format": "string", "type": "normal", "weight": "font-normal", "background_color": "none", "alignment": "left", "visible": true, "togglable": false, "sortable": true },
           { "label": "Property", "key": "property", "format": "string", "type": "normal", "weight": "font-normal", "background_color": "none", "alignment": "left", "visible": true, "togglable": false, "sortable": true },
-          { "label": "Invoices", "key": "invoice_numbers", "format": "string", "type": "normal", "weight": "font-normal", "background_color": "none", "alignment": "left", "visible": true, "togglable": true, "sortable": true },
+          { "label": "Invoices", "key": "invoice_numbers", "format": "string", "type": "normal", "weight": "font-normal", "background_color": "none", "alignment": "left", "visible": false, "togglable": true, "sortable": true },
           { "label": "Balance B/F", "key": "balance_bf", "format": "money", "type": "normal", "weight": "font-normal", "background_color": "none", "alignment": "right", "visible": true, "togglable": true, "sortable": true },
           { "label": "Billings", "key": "total_billings", "format": "money", "type": "subtotal", "weight": "font-medium", "background_color": "danger", "alignment": "right", "visible": true, "togglable": false, "sortable": true },
           { "label": "Collections", "key": "total_collections", "format": "money", "type": "subtotal", "weight": "font-medium", "background_color": "danger", "alignment": "right", "visible": true, "togglable": false, "sortable": true },
@@ -309,6 +379,7 @@ passed `facility_ids[]=1`, so `summary_by_property` is absent and `overview` lea
         ],
         "items": [
           {
+            "serial": { "value": 1 },
             "lease_id": { "value": 1 },
             "landlord_identifier": { "value": "LL-0042" },
             "name": { "value": "Super Admin" },
@@ -343,7 +414,8 @@ passed `facility_ids[]=1`, so `summary_by_property` is absent and `overview` lea
       },
       { "bucket": "summary_by_account", "header": { "label": "Summary by Account" }, "fields": [ "…" ], "items": [ "…" ], "summary": { "…": "…" } },
       { "bucket": "billings",           "header": { "label": "Billings" },           "fields": [ "…" ], "items": [ "…" ], "summary": { "…": "…" } },
-      { "bucket": "collections",        "header": { "label": "Collections" },        "fields": [ "…" ], "items": [ "…" ], "summary": { "…": "…" } }
+      { "bucket": "collections",        "header": { "label": "Collections" },        "fields": [ "…" ], "items": [ "…" ], "summary": { "…": "…" } },
+      { "bucket": "graphs",             "header": { "label": "Graphs", "kind": "charts", "charts": [ "…" ] }, "fields": [], "items": [], "summary": {} }
     ],
     "summary": {
       "lease_count": 1,
@@ -377,7 +449,8 @@ Example of the dynamic-column buckets (from the same call) — note the injected
   "visible": false, "component_id": 1 }
 ```
 
-Column order (keys) for the dynamic buckets, for reference:
+Column order (keys) for the dynamic buckets, for reference. Every list starts with `serial`, which is
+left out below:
 
 ```jsonc
 // the `summary_by_property` bucket's fields (omitted entirely when exactly one property is selected)

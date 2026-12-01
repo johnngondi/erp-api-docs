@@ -100,6 +100,8 @@ are filled from [`GET …/reports/filter-options/structure`](./README.md#picking
 
 ## Buckets
 
+**Default tabs:** `overall` (the screen opens on it; the API without `buckets` still returns every bucket — see [Default tabs](./README.md#default-tabs)).
+
 Always in this order:
 
 | `bucket` | `header.label` | Rows |

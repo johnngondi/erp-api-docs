@@ -74,9 +74,16 @@ share, and is `null` when they report in different currencies.
 
 | `bucket` | When present | `header.label` | Rows |
 |---|---|---|---|
-| `overall` | always, first | `Portfolio Total` | one `subtotal` row, `All landlords`. **`sortable: false`** |
+| `portfolio` | always, first | `Portfolio` | one row per property in scope **across all landlords**, then a closing `subtotal` row, `All landlords`. Sortable |
 | `landlord-{id}` | one per landlord in scope, **sorted by landlord name**, `Unassigned` last | the landlord's name | one row per property, then a `subtotal` row |
 
+- **`portfolio` replaces the old `overall` bucket.** `overall` (a single `Portfolio Total` row) is
+  gone: no response carries it and `buckets[]=overall` is now a `422`. `portfolio` has the same
+  columns as the landlord buckets (the dynamic `role_{roleId}` columns included) and carries exactly
+  the property rows the `landlord-{id}` buckets carry, combined, so the whole book can be read, sorted
+  and exported as one table. Its closing row totals every row, and recomputes the percentages from
+  those totals. Its `header` carries no `landlord`. It is the report's **default tab** (see
+  [Default tabs](#default-tabs)).
 - **Landlord is the grouping and property is the row.** A landlord's bucket holds every one of their
   properties in scope and nothing else.
 - **Parking properties are rows of their own.** There is no parking property type; a parking
@@ -85,10 +92,10 @@ share, and is `null` when they report in different currencies.
   falls under `landlord-0`, labelled `Unassigned`, with `landlord: null`.
 - **Bucket and row order.** The `landlord-{id}` buckets are ordered by landlord **name**,
   case-insensitively (ties by landlord id), with **`Unassigned`** (`landlord-0`) **last**. That
-  order is fixed. `overall` is [`sortable: false`](./README.md#buckets-that-are-never-sorted). Within
-  each bucket, rows default to property name (`header.sort.default` `["property"]`). Re-sort with
-  [`sort`](./README.md#sorting-rows--sort), for example `sort[landlord-{id}]=-management_fees`.
-  The `subtotal` row stays last. [`columns`](./README.md#choosing-columns--columns) picks the columns shown and
+  order is fixed. `portfolio` is always first. Within each bucket, `portfolio` included, rows default
+  to property name (`header.sort.default` `["property"]`). Re-sort with
+  [`sort`](./README.md#sorting-rows--sort), for example `sort[portfolio]=-management_fees` or
+  `sort[landlord-{id}]=-management_fees`. The `subtotal` row stays last. [`columns`](./README.md#choosing-columns--columns) picks the columns shown and
   exported.
 
 ## Columns
@@ -97,6 +104,7 @@ Every bucket shares one column set, in this order:
 
 | Column | `key` | `format` | Meaning |
 |---|---|---|---|
+| # | `serial` | integer | The row number, 1, 2, 3… in the order shown, restarting in each bucket. Not on the closing `subtotal` row. Reserved key, not sortable — see [Serial numbers](./README.md#serial-numbers--the--column) |
 | Property | `property` | string | The property's name |
 | Type | `type_` | string | The property's type |
 | SqFt/Units | `sqft_units` | money | The lettable measure — see [occupancy](#occupancy) |
@@ -168,7 +176,7 @@ to divide by, never an empty cell or a missing key.
 Each bucket closes on a `subtotal` row with `background_color: secondary`:
 
 - `property` spans the four identifying columns (`col_span: 4`), reading `Total` in a landlord bucket
-  and `All landlords` in `overall`. The covered keys are absent.
+  and `All landlords` in `portfolio`. The covered keys are absent, and so is `serial`.
 - **Every money column totals.**
 - **Percentages are recomputed from the bucket's own totals, never averaged across its rows.**
   `collection_percent` on the subtotal is `Σ collections ÷ Σ total_expected`. Averaging would let a
@@ -188,8 +196,14 @@ After `management_fees` comes one column per **property role** — Property Mana
 - The value is the name of whoever holds that role on the property. Where several people hold the
   same role on one property, their names are **joined into one cell**, comma-separated and sorted.
 - The column set is the **union of roles across the whole report**, ordered by role name, and every
-  bucket declares the same set, `overall` included. A property with no holder for a role another
+  bucket declares the same set, `portfolio` included. A property with no holder for a role another
   property has simply omits that key, which renders as an empty cell.
+
+## Default tabs
+
+`portfolio` is the only bucket declared `default: true` in [`GET /reports`](./README.md#default-tabs),
+so the screen opens on it. Add the landlord tabs from the Tabs filter, or pick a landlord to have its
+`landlord-{id}` tab added automatically. A request without `buckets` still returns every bucket.
 
 ## Summary
 
@@ -222,10 +236,45 @@ scope, plus `landlord_count`.
     },
     "report": [
       {
-        "bucket": "overall",
-        "header": { "label": "Portfolio Total" },
-        "fields": [ /* the columns above, then the role columns */ ],
+        "bucket": "portfolio",
+        "header": {
+          "label": "Portfolio",
+          "sort": { "applied": ["property"], "default": ["property"], "source": "default" }
+        },
+        "fields": [ /* serial first, then the columns above and the role columns */ ],
         "items": [
+          {
+            "serial": { "value": 1 },
+            "property": { "value": "KAHAWA HOUSE" },
+            "type_": { "value": "Commercial" },
+            "sqft_units": { "value": 39932 },
+            "occupancy_rate": { "value": "93.55 %" },
+            "balance_bf": { "value": 3067265.00 },
+            "billing": { "value": 11100472.85 },
+            "total_expected": { "value": 14167737.85 },
+            "collections": { "value": 5426489.44 },
+            "balance_cf": { "value": 8741248.41, "color": "danger" },
+            "collection_percent": { "value": "38.30 %" },
+            "management_fee_percent": { "value": "2.5%" },
+            "management_fees": { "value": 157368.19 },
+            "type": "normal"
+          },
+          {
+            "serial": { "value": 2 },
+            "property": { "value": "Kahawa House - Parking" },
+            "type_": { "value": "Commercial" },
+            "sqft_units": { "value": 0 },
+            "occupancy_rate": { "value": "0.00 %" },
+            "balance_bf": { "value": 0 },
+            "billing": { "value": 435000.00 },
+            "total_expected": { "value": 435000.00 },
+            "collections": { "value": 145000.00 },
+            "balance_cf": { "value": 290000.00, "color": "danger" },
+            "collection_percent": { "value": "33.33 %" },
+            "management_fee_percent": { "value": "—" },
+            "management_fees": { "value": 4205.00 },
+            "type": "normal"
+          },
           {
             "property": { "value": "All landlords", "col_span": 4 },
             "balance_bf": { "value": 3067265.00 },
@@ -245,6 +294,7 @@ scope, plus `landlord_count`.
         "bucket": "landlord-4",
         "header": { "label": "Clementine Ndibo Holdings", "landlord": { "id": 4, "name": "Clementine Ndibo Holdings" } },
         "fields": [
+          { "label": "#", "key": "serial", "format": "integer", "type": "normal", "weight": "font-normal", "background_color": "none", "alignment": "right", "visible": true, "togglable": true, "sortable": false },
           { "label": "Property", "key": "property", "format": "string", "type": "normal", "weight": "font-normal", "background_color": "none", "alignment": "left", "visible": true, "togglable": false },
           { "label": "Type", "key": "type_", "format": "string", "type": "normal", "weight": "font-normal", "background_color": "none", "alignment": "left", "visible": true, "togglable": false },
           /* …sqft_units through management_fee_percent… */
@@ -253,6 +303,7 @@ scope, plus `landlord_count`.
         ],
         "items": [
           {
+            "serial": { "value": 1 },
             "property": { "value": "KAHAWA HOUSE" },
             "type_": { "value": "Commercial" },
             "sqft_units": { "value": 39932 },
@@ -269,6 +320,7 @@ scope, plus `landlord_count`.
             "type": "normal"
           },
           {
+            "serial": { "value": 2 },
             "property": { "value": "Kahawa House - Parking" },
             "type_": { "value": "Commercial" },
             "sqft_units": { "value": 0 },
@@ -305,6 +357,8 @@ scope, plus `landlord_count`.
 }
 ```
 
-Reading the example: `management_fees` on the first row is `5426489.44 × 2.5% × 1.16`. The parking row
+Reading the example: the `portfolio` bucket carries the same property rows as the landlord buckets
+combined (here one landlord, so they match; its role cells are omitted for brevity) and then the
+`All landlords` total. `management_fees` on the first row is `5426489.44 × 2.5% × 1.16`. The parking row
 is a flat fee, so it shows `—` for its rate yet still adds its `4205.00` to the total. The subtotal's
 `collection_percent` is `5571489.44 ÷ 14602737.85`, not the average of `38.30` and `33.33`.
