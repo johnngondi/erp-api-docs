@@ -27,6 +27,8 @@ Base route:
   [Generate the letting fee](#generate-the-letting-fee)
 - `GET /leases/{lease}/invoice-components`: what a manual invoice on the lease can bill. See
   [Invoices](invoices.md#components-a-manual-invoice-can-bill)
+- `POST /leases/send-reminder`: email the payment reminder now, for one lease or many. See
+  [Send Payment Reminder](#send-payment-reminder)
 
 ## List Leases
 
@@ -672,6 +674,77 @@ Response shape:
   }
 }
 ```
+
+## Send Payment Reminder
+
+`POST /api/v1/app/{company}/property-management/lease-management/leases/send-reminder`
+
+Emails the tenant the payment reminder for the lease now: the same email the automatic reminders
+send on the 10th and 25th. It asks for the lease's **total outstanding balance** (the statement
+balance less pending receipts and credit notes), not one invoice. When the tenant owes at least the
+`invoice_reminder_breakdown_threshold` setting (default 50,000), the email breaks the balance down
+by charge (Rent, Service Charge, Water, …). A quarterly-billed lease owing more than one quarter's
+billing gets a prominent warning.
+
+One endpoint for both screens: send one id from the lease page's **Send reminder** action, or the
+selected rows from the lease list's bulk action.
+
+Show **Send reminder** on the lease page only when `permissions.sendReminder === true` (lease detail
+only; list rows do not carry it, so the bulk action is shown to users with the permission and the
+response reports what was skipped). It needs the `send-facility-invoice-reminder` permission and the
+property allocation, and is `false` when the lease:
+
+- owes nothing (its balance less pending receipts and credit notes is zero or less),
+- was already reminded today (`last_reminded_at` is today), by hand or automatically.
+
+It is sent by **email only**, and works whether or not the company has automatic reminders on. The
+minimum arrears and the pause after a payment apply only to the automatic reminders.
+
+Request body:
+
+| Field | Required | Type | Notes |
+|---|---|---|---|
+| `lease_ids` | Yes | integer array, 1 to 500 | Distinct lease ids. |
+
+```json
+{ "lease_ids": [101, 102] }
+```
+
+What happens:
+
+- **It sends what it can and skips the rest.** One lease that can't be reminded doesn't stop the
+  others. Each skipped one comes back with the reason (the reasons above, plus "The tenant has no
+  email address to send it to.").
+- **Each sent lease gets `last_reminded_at` set to now**, so the automatic run that day and a second
+  manual send skip it.
+
+Success (`200`):
+
+```json
+{
+  "data": {
+    "message": "1 reminder sent.",
+    "sent_count": 1,
+    "sent_ids": [101],
+    "skipped": [
+      { "id": 102, "reason": "A reminder for this lease already went out today." }
+    ]
+  }
+}
+```
+
+`message` is "Reminder sent." for one, ":count reminders sent." for several, and "No reminder was
+sent." when every lease was skipped. Refetch the lease afterwards to pick up `last_reminded_at`.
+
+`last_reminded_at` on the lease resource is `{ raw, formatted, diff }`, or `null` when no reminder
+went yet.
+
+Errors:
+
+- `422` `errors.lease_ids`: "One or more leases could not be found." An id doesn't exist, or the
+  lease is on a property the user isn't allocated to. Nothing was sent.
+- `422` `errors.lease_ids` / `errors.lease_ids.N`: missing, empty, unknown or repeated ids.
+- `403`: the user lacks `send-facility-invoice-reminder`.
 
 ## Renew a lease
 

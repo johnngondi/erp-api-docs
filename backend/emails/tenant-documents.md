@@ -92,36 +92,34 @@ invoice, and the credit notes that settle arrears from the deposit on an exit no
 
 ## Payment reminders
 
-`php artisan invoices:send-reminders {--company=} {--dry-run}`, scheduled daily at 09:30
-(`withoutOverlapping`).
+A payment reminder is about a **lease**, not an invoice: it asks the tenant to pay the lease's
+total outstanding balance.
+
+`php artisan invoices:send-reminders {--company=} {--dry-run}`, scheduled on the **10th and 25th**
+of each month at 09:30 (`withoutOverlapping`). It can be run by hand on any day.
 
 Off until a company turns it on: the setting `invoice_reminders_enabled` (Settings → Finance,
 "Send Invoice Payment Reminders", `yes` / `no`, default `no`), read with
 `InvoiceReminderSettings::enabledFor($companyId)`.
 
-### Which invoices
+### Which leases
 
-In each company with reminders on, an invoice that is
+In each company with reminders on, a lease of that company is a candidate when at least one of
+its invoices is overdue:
 
-- `unpaid` or `partially paid`,
-- with a `balance` above zero,
-- past its `due_at`,
-- not an opening balance (no `lease_opening_balances` row names it),
+- `unpaid` or `partially paid`, with a `balance` above zero,
+- due before today (`due_at`),
 - and, when it carries tax, ETR signed (it has a CU number).
 
-`emailed_at` records when the invoice was first sent; `last_reminded_at` when the latest reminder
-went. Both are returned on the invoice resource.
-
-### Which leases
+Opening-balance invoices count: what was carried forward is part of what the tenant owes.
 
 An invoice's own `balance` can be wrong about what the tenant owes. Credit that was applied to
 another invoice, or is still unapplied, leaves the invoice showing a balance on a lease that is
-settled. So each lease is checked against its ledger before any of its invoices is reminded,
-once per run, and either all of its due invoices go or none do.
+settled. So the amount asked for is read from the lease's ledger, once per lease per run:
 
 - **Balance:** the lease's whole balance, as on the tenant statement: `SUM(lease_billings.total)`
   (invoices positive, credit notes negative) less `SUM(lease_collections.total)` of confirmed
-  collections. Invoices not yet due count; only overdue invoices are reminded.
+  collections. Invoices not yet due count.
 - **Pending:** what is on its way but not yet in the ledger: the `pending` allocations of
   `pending` receipts to the lease's invoices, plus the total of the lease's `pending` credit
   notes. Neither writes ledger rows until it is processed. Unapplied and partly applied credit
@@ -131,54 +129,65 @@ once per run, and either all of its due invoices go or none do.
 The lease is reminded only when owed is above zero **and** at least the company's minimum. It is
 also skipped when the tenant paid recently: a `pending` or `confirmed` receipt, not reversed,
 allocated to one of the lease's invoices and created (`created_at`) on or after the start of the
-day that many days ago. Any amount counts.
+day that many days ago. Any amount counts. A lease already reminded today
+(`leases.last_reminded_at`, by hand or by a run) is skipped too, so a second run the same day
+sends nothing.
 
 | Setting | Default | Meaning |
 |---|---|---|
 | `invoice_reminder_minimum_arrears` | `0` | Owed below this is not reminded. In the lease currency. |
 | `invoice_reminder_recent_payment_days` | `2` | Days after a payment that no reminder goes. `0` turns this off. |
+| `invoice_reminder_breakdown_threshold` | `50000` | Owed at or above this gets the breakdown by charge in the email. In the lease currency. |
 
-Both are under Settings → Finance, read per company with
-`InvoiceReminderSettings::minimumArrearsFor()` and `recentPaymentDaysFor()`.
+All are under Settings → Finance, read per company with
+`InvoiceReminderSettings::minimumArrearsFor()`, `recentPaymentDaysFor()` and
+`breakdownThresholdFor()`.
 
-A skipped invoice is not stamped. The step it missed goes out on the first run once the lease
-qualifies again (after the payment window, or when the arrears pass the minimum), still once and
-not once per missed step.
+The command stamps `leases.last_reminded_at` and sends `LeasePaymentReminderNotification` through
+`OutboundEmail` in one transaction per lease. A tenant with no email address is skipped and not
+stamped. A skipped lease goes on the next run it qualifies for. `--dry-run` prints, per company,
+the leases it would remind (tenant, email, owed, oldest overdue date, last reminder, whether the
+breakdown and the quarterly warning show), then the leases it skipped, with the balance, pending
+and owed figures and the reason (`No arrears`, `Covered by pending`, `Below minimum`,
+`Paid recently`, `Reminded today`), without sending or stamping.
 
-### Cadence
-
-`config('emails.invoice_reminder_days')` (`[1, 7, 14, 30]`) are the days past due a reminder
-goes on; after the last of them, one goes every `invoice_reminder_repeat_days` (`30`): days
-60, 90, 120 and so on.
-
-Each run works out the latest step the invoice has reached and sends only when the last
-reminder (`facility_invoices.last_reminded_at`) was before that step. So:
-
-- a second run on the same day sends nothing;
-- an invoice that is 40 days overdue and was never reminded gets one reminder (the 30-day
-  step), not four, and the next at 60 days.
-
-The command stamps `last_reminded_at` and sends `InvoiceReminderNotification` through
-`OutboundEmail` in one transaction per invoice. A tenant with no email address is skipped
-and not stamped. `--dry-run` prints, per company, the invoices it would remind (tenant, days
-overdue, step, balance, last reminder), then the invoices it skipped for their lease, with the
-lease's balance, pending and owed figures and the reason (`No arrears`, `Covered by pending`,
-`Below minimum`, `Paid recently`), without sending or stamping.
+`facility_invoices.last_reminded_at` is no longer written. It keeps the date of the last
+invoice-level reminder sent before December 2026.
 
 ### The reminder
 
-`App\Notifications\PropertyManagement\InvoiceReminderNotification` (queued, email only),
-titled PAYMENT REMINDER:
+`App\Notifications\PropertyManagement\LeasePaymentReminderNotification` (queued, email only),
+titled PAYMENT REMINDER, with figures from `LeaseReminderStatement` as at the day the email is
+built:
 
-- the invoice, its due date and how many days overdue it is, what has been paid against it,
+- subject "Payment reminder: {amount} outstanding for {property}";
+- the outstanding balance on the lease, and a request to pay the **total outstanding balance**,
   and "if you have already paid, share the transaction reference";
-- the overdue amount on an accent-coloured card;
-- **ageing of the account:** the tenant's outstanding balance on that lease (`total - paid` of
-  every invoice that is not pending, cancelled or rejected, opening balances included) in
-  Current, 1–30, 31–60, 61–90 and Over 90 days past due, as at the day the email is built, and
-  the total. An invoice with no due date ages from when it was raised;
-- "Pay {amount} now" to the public invoice page, then the bank and M-Pesa details;
+- **quarterly warning** (quarterly-billed leases only): an "Overdue for more than a quarter"
+  callout when owed is more than one quarter's billing. One quarter's billing is the total of
+  the lease's latest regular invoice: not pending, cancelled or rejected, not an opening
+  balance, not a utility bill and not a re-issue. With no such invoice, no warning;
+- the total outstanding balance on an accent-coloured card, with the lease, property and unit;
+- **breakdown by charge** when owed is at least `invoice_reminder_breakdown_threshold`: the
+  ledger balance of each charge (Rent, Service Charge, Water, …), billed less collected per
+  `lease_components` row, largest first. Charges at zero are left out; a charge in credit shows
+  as a negative amount. Pending receipts and credit notes are one more line, "Payments and
+  credits being processed", so the rows add up to the total outstanding;
+- **ageing of the account:** `total - paid` of every invoice that is not pending, cancelled or
+  rejected, opening balances included, in Current, 1–30, 31–60, 61–90 and Over 90 days past due,
+  and the total. An invoice with no due date ages from when it was raised;
+- "View latest invoice" to the public page of the newest outstanding invoice, then the bank and
+  M-Pesa details of that invoice's property;
 - a closing line with the company's contact.
+
+No PDF is attached. The invoice reminder template setting still prints the public invoice page's
+**Reprint**.
+
+### Sending by hand
+
+`POST leases/send-reminder` (see the leases API doc) sends the same email for the leases chosen,
+at most once a day per lease. It skips the minimum, the pause after payment and the overdue-invoice
+condition, but the lease must owe more than zero.
 
 It reuses `InvoiceEmail`, so the invoice PDF printed with `InvoiceReminderSettings::templateFor()`
 is attached, or the link goes alone.

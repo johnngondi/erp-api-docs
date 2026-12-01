@@ -18,7 +18,6 @@ Base route:
 - `POST /invoices/{invoice}/sign`
 - `POST /invoices/{invoice}/dispute`
 - `DELETE /invoices/{invoice}/dispute`
-- `POST /invoices/send-reminder`: email the payment reminder now, for one invoice or many. See [Send Payment Reminder](#send-payment-reminder)
 - `DELETE /invoices/{invoice}`
 - `GET /leases/{lease}/invoice-components`: the components a manual invoice on that lease can
   bill. See [Components a manual invoice can bill](#components-a-manual-invoice-can-bill)
@@ -73,7 +72,8 @@ that we ran the step, while the number is the evidence KRA holds the document. R
 rather than deriving the state from the timestamp.
 
 `emailed_at` — when the invoice was first emailed to the tenant, and `last_reminded_at` — when the
-latest payment reminder went. Each is `{ raw, formatted, diff }`, or `null` when it has not happened.
+latest invoice-level payment reminder went (before December 2026; reminders are now per lease, see
+the lease's `last_reminded_at`). Each is `{ raw, formatted, diff }`, or `null` when it has not happened.
 A taxed invoice is only emailed once it is ETR signed.
 
 `filter[cu_validation_status]` — has KRA accepted that number? `pending | passed | failed |
@@ -947,68 +947,9 @@ the last dispute. `disputed_at` is always sent, as `raw: null` when nothing is o
 
 ## Send Payment Reminder
 
-`POST /api/v1/app/{company}/property-management/lease-management/invoices/send-reminder`
-
-Emails the tenant the payment reminder now: the same email the automatic reminders send, with the
-invoice attached when the company has a reminder template. One endpoint for both screens: send one
-id from the invoice page's **Send reminder** action, or the selected rows from the list's bulk action.
-
-Show **Send reminder** only when `permissions.sendReminder === true` (list rows and the invoice
-page both carry it). It needs the `send-facility-invoice-reminder` permission and the property
-allocation, and is `false` when the invoice:
-
-- is not `unpaid` or `partially paid`, or has no `balance` left,
-- is not due yet (`due_at` is after today; an invoice falls due when it is raised, so this is rare),
-- is an opening-balance invoice,
-- is taxed and not ETR signed yet,
-- was already reminded today (`last_reminded_at` is today), by hand or automatically.
-
-It is sent by **email only**, and works whether or not the company has automatic reminders on.
-
-Request body:
-
-| Field | Required | Type | Notes |
-|---|---|---|---|
-| `invoice_ids` | Yes | integer array, 1 to 500 | Distinct invoice ids. |
-
-```json
-{ "invoice_ids": [1042, 1043] }
-```
-
-What happens:
-
-- **It sends what it can and skips the rest.** One invoice that can't be reminded doesn't stop the
-  others. Each skipped one comes back with the reason (the same reasons as the list above, plus
-  "The tenant has no email address to send it to.").
-- **Each sent invoice gets `last_reminded_at` set to now.** The automatic reminder counts it, so it
-  does not send the same step again, and a second manual send today is skipped.
-
-Success (`200`):
-
-```json
-{
-  "data": {
-    "message": "1 reminder sent.",
-    "sent_count": 1,
-    "sent_ids": [1042],
-    "skipped": [
-      { "id": 1043, "reason": "A reminder for this invoice already went out today." }
-    ]
-  }
-}
-```
-
-`message` is "Reminder sent." for one, ":count reminders sent." for several, and "No reminder was
-sent." when every invoice was skipped. Refresh the rows afterwards to pick up `last_reminded_at`.
-
-For an invoice due today the email says "is due today" instead of "N days overdue".
-
-Errors:
-
-- `422` `errors.invoice_ids`: "One or more invoices could not be found." An id doesn't exist, or
-  the invoice is on a property the user isn't allocated to. Nothing was sent.
-- `422` `errors.invoice_ids` / `errors.invoice_ids.N`: missing, empty, unknown or repeated ids.
-- `403`: the user lacks `send-facility-invoice-reminder`.
+Moved to the lease. Payment reminders are per lease and ask for the lease's total outstanding
+balance: see [Send Payment Reminder](leases.md#send-payment-reminder). `POST
+/invoices/send-reminder` and `permissions.sendReminder` on invoices are gone.
 
 ## Public Invoice Page
 

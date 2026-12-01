@@ -257,8 +257,8 @@ throws. `login()`'s `redirect` is the target's path, not an absolute URL. The ve
 - `welcome_sections`: the per-portal part of the welcome email, by portal (`app`, `tenant`,
   `vendor`, `landlord`), each an `App\Support\Mail\Welcome\WelcomeSection`.
 - `documents`: document model to definition.
-- `invoice_reminder_days` (`[1, 7, 14, 30]`) and `invoice_reminder_repeat_days` (`30`): the
-  reminder cadence, while the company setting `invoice_reminders_enabled` is `yes`
+- Payment reminders have no config here. They go per lease on the 10th and 25th (the schedule in
+  `App\Console\Kernel`) while the company setting `invoice_reminders_enabled` is `yes`
   (`InvoiceReminderSettings::enabledFor($companyId)`; default `no`). Which leases qualify
   (minimum arrears, pending documents, recent payments) is per company, in
   [tenant-documents.md](emails/tenant-documents.md#which-leases).
@@ -279,7 +279,8 @@ throws. `login()`'s `redirect` is the target's path, not an absolute URL. The ve
   `leases.tenant_notified_at`, `emailed_at` on the six document tables,
   `facility_invoices.last_reminded_at`), `user_password_reset_codes`, and the
   `invoice_reminders_enabled` setting backfill, and the `invoice_reminder_minimum_arrears` /
-  `invoice_reminder_recent_payment_days` setting backfill.
+  `invoice_reminder_recent_payment_days` setting backfill, then `leases.last_reminded_at` and the
+  `invoice_reminder_breakdown_threshold` setting backfill.
 - Run a real queue worker (`QUEUE_CONNECTION=database`) that serves the `otp` and
   `notifications` queues: `php artisan queue:work --queue=otp,notifications,default`. On `sync`,
   a document email renders its PDF inside the request, which can take seconds.
