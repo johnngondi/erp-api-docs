@@ -162,7 +162,7 @@ built:
 
 - subject "Payment reminder: {amount} outstanding for {property}";
 - the outstanding balance on the lease, and a request to pay the **total outstanding balance**,
-  and "if you have already paid, share the transaction reference";
+  and "if you have already paid, please ignore this email, and sorry for bothering you";
 - **quarterly warning** (quarterly-billed leases only): an "Overdue for more than a quarter"
   callout when owed is more than one quarter's billing. One quarter's billing is the total of
   the lease's latest regular invoice: not pending, cancelled or rejected, not an opening
@@ -178,7 +178,12 @@ built:
   and the total. An invoice with no due date ages from when it was raised;
 - "View latest invoice" to the public page of the newest outstanding invoice, then the bank and
   M-Pesa details of that invoice's property;
-- a closing line with the company's contact.
+- **Breach of Covenants:** the standard lease's clause, as numbered points (14 days unpaid after
+  the due date, or a later breach of covenant, lets the Landlord re-enter and terminate the lease,
+  without prejudice to the Landlord's other rights). The text is fixed in the notification, not
+  read from each lease;
+- in muted text at the bottom, "To discuss a payment plan, contact {email} or {phone}", from the
+  company's branding (left out when it lists neither).
 
 No PDF is attached. The invoice reminder template setting still prints the public invoice page's
 **Reprint**.
