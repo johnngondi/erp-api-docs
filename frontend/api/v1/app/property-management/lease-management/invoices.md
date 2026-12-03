@@ -637,6 +637,29 @@ carried here from an earlier invoice. That row no longer pays anything and is no
 `payments[]`, so it does not block cancelling. Once `paid` is back to 0, the invoice can be
 cancelled.
 
+### Overpayment carried from earlier invoices
+
+When an invoice is processed, overpayment sitting on the lease's earlier invoices is carried onto
+it (the `payments[]` rows with `carried_from_invoice` set). That money does **not** block
+cancelling. Cancelling (or reversing, for a filed invoice) **sends each carried amount back to the
+invoice it came from**:
+
+- the carried allocation is cancelled, and its amount goes back onto the allocation it was taken
+  off, which returns to `confirmed` if the carry had emptied it;
+- that source invoice's `paid` rises and its `balance` drops by the same amount, so it is overpaid
+  again and its overpayment carries on to the lease's next invoice as before;
+- money carried from two invoices goes back to each of them, the amount each one gave;
+- the cancelled invoice's `paid` drops by the total returned.
+
+No receipt, lease collection or tenant statement line changes: carrying never touched them, so
+returning does not either.
+
+This applies only when carried money is all the invoice holds. If a receipt was also allocated
+to it directly, cancelling is still refused with the **422** above, and nothing is returned. Once
+those direct payments are reallocated, cancelling returns the carried money. A carried amount whose
+source invoice has since been cancelled or rejected is not returned, and it still blocks
+cancelling.
+
 ### Credit that paid the invoice
 
 Credit notes are not payments, and they do not block cancelling. An invoice paid by a credit note,
