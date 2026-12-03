@@ -371,6 +371,9 @@ Show the **Merge** bulk action when `merge-lease` is in `GET /api/v1/app/{compan
   escalations are deleted.
 - **On rejection**, the host goes back to exactly what it was (active, with its old term and
   billing), and the other leases are untouched. They can be merged again.
+- **A completed merge has no undo in the app.** It can be reversed from the console only, which
+  brings the deleted leases back under their old ids with everything that was moved off them. See
+  [Reversing a completed lease merge](../../../../../../backend/lease-merge-reversal.md).
 - Where no approval applies (no lease approval set up, or the caller's role bypasses it), the
   merge happens straight away: the host is active again and already holds everything.
 - The tenant is **not** sent the "your lease is active" email for a merge, and no letting fee is
@@ -592,7 +595,9 @@ Response: the **host**, `pending` (`"message": "Leases merged."` and `status: ac
   everything the host will hold after approval (its own spaces plus the others'), and `previous`
   what the host was before the merge changed its term and billing, which is what it goes back to on
   rejection. Both are `null` once the merge is no longer pending. `merge` is `null` on a lease that
-  never took in a merge.
+  never took in a merge. A merge undone from the console (`reversed`, see
+  [Reversing a completed lease merge](../../../../../../backend/lease-merge-reversal.md)) is left
+  out, so a host whose only merges were reversed has `merge: null`, as if it had never merged.
 - `merging_into`: on a lease being merged into another, `{ id, lease_id }`, the merge and the host.
   Show "Being merged into lease #75" with a link. `null` otherwise.
 - `permissions.merge`: whether this lease can be selected for a merge.
