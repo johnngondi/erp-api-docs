@@ -17,14 +17,18 @@ Templates (the reusable text) are documented in `settings/letter-templates.md`.
   and the signature are theirs. Approvers never sign a letter.
 - **Letter types live in code.** `reminder`, `demand`, `distress_notice`. Each has a label, a target group
   (`tenant` for all three today) and the tag groups it offers. Read them from `GET letters/types`.
-- **Statuses:** `draft` -> `pending_approval` -> `issued`, or `rejected`. Rejection is final (view or delete
-  only; write a new letter).
+- **Statuses:** `draft` -> `pending_approval` -> `issued` -> `withdrawn`, or `rejected`. Rejection is final
+  (view only; write a new letter).
+- **Only a draft is deleted.** An issued letter is never deleted: it is **withdrawn**
+  (`POST letters/{id}/withdraw`). A withdrawn letter keeps its reference (the serial is never reused), its
+  frozen values and its PDF (which then prints a WITHDRAWN watermark), and its public page reads
+  "Withdrawn". It cannot be sent.
 - **The reference is assigned on issue**, never on a draft. `reference` is `null` until then; show "Assigned on
   issue". Issue happens when the approval chain completes, or immediately on Submit when no approval step
   applies (a bypass role, or a type with no lawyer step).
 - **Tag values are frozen on issue.** At issue the resolved tags are stored (`tag_values`) so balances never
   drift. The PDF of an issued letter always prints that snapshot.
-- **Rows carry `permissions`** (`update`, `delete`, `submit`, `send`, `export`, `view`). Gate buttons on
+- **Rows carry `permissions`** (`update`, `delete`, `withdraw`, `submit`, `send`, `export`, `view`). Gate buttons on
   these, never on status alone.
 
 ## Permissions
@@ -38,7 +42,8 @@ Templates (the reusable text) are documented in `settings/letter-templates.md`.
 | `view-letter` | list/show letters, preview |
 | `create-letter` | create letters |
 | `update-letter` | edit a draft letter, submit it |
-| `delete-letter` | delete a letter (an issued letter becomes "Withdrawn" publicly) |
+| `delete-letter` | delete a draft letter |
+| `withdraw-letter` | `POST letters/{id}/withdraw` (issued letters) |
 | `send-letter` | `POST letters/{id}/send` |
 | `export-letter` | `GET letters/{id}/pdf`, `POST letters/preview/pdf` |
 
@@ -56,7 +61,8 @@ letters of properties they are allocated to.
 | `POST` | `letters` | `create-letter` |
 | `GET` | `letters/{letter}` | `view-letter` |
 | `PATCH`/`PUT` | `letters/{letter}` | `update-letter` (draft only) |
-| `DELETE` | `letters/{letter}` | `delete-letter` |
+| `DELETE` | `letters/{letter}` | `delete-letter` (draft only) |
+| `POST` | `letters/{letter}/withdraw` | `withdraw-letter` (issued only) |
 | `POST` | `letters/{letter}/submit` | `update-letter` (draft only) |
 | `GET` | `letters/{letter}/pdf` | `export-letter` |
 | `POST` | `letters/{letter}/send` | `send-letter` (issued only) |
@@ -186,8 +192,8 @@ letterhead, the filled body and a DRAFT watermark, no QR code. Permission `expor
 ### GET `letters`
 
 Filters: `filter[search]` (reference or tenant name/email), `filter[letter_type]`, `filter[status]`,
-`filter[recipient_user_id]`, `filter[month]` (`YYYY-MM`, matched on `issued_at`), `filter[facility_id]`,
-`filter[lease_id]`. Sorts: `id`, `reference`, `status`, `letter_type`, `issued_at`, `created_at` (default
+`filter[recipient_user_id]`, `filter[issued_between]` (`Y-m-d,Y-m-d` on `issued_at`, the end day inclusive;
+see `list-filters.md`), `filter[facility_id]`, `filter[lease_id]`. Sorts: `id`, `reference`, `status`, `letter_type`, `issued_at`, `created_at` (default
 `-id`). Pagination: `per_page`, `page`. Rows omit `approval_steps` unless `?with_approval_steps=1`, and omit
 `content`.
 
@@ -237,6 +243,9 @@ Validation errors are keyed by field (`letter_template_id`, `lease_id`, ...).
   "content": "<p>Ref: {{reference_number}}</p>...",
   "input_values": { "payment_deadline_days": 14 },
   "issued_at": { "raw": "2026-12-03T15:42:10+03:00", "formatted": "03 Dec, 2026", "diff": "4 days ago" },
+  "withdrawn_at": null,
+  "withdrawn_by": null,
+  "withdrawal_reason": null,
   "created_at": { "raw": "...", "formatted": "03 Dec, 2026", "diff": "..." },
   "updated_at": { "raw": "...", "formatted": "03 Dec, 2026", "diff": "..." },
   "public_url": "https://app.example.com/letters/Wq8...40chars...",
@@ -249,7 +258,7 @@ Validation errors are keyed by field (`letter_template_id`, `lease_id`, ...).
     }
   ],
   "approval_steps": [ { "...": "same shape as LOO approval_steps (ApprovalTimeline)" } ],
-  "permissions": { "view": true, "update": false, "delete": true, "submit": false, "send": true, "export": true }
+  "permissions": { "view": true, "update": false, "delete": false, "withdraw": true, "submit": false, "send": true, "export": true }
 } } }
 ```
 
@@ -257,7 +266,9 @@ Notes:
 
 - `reference`, `issued_at` and `public_url` are `null`/absent until the letter is issued.
 - `status.color` is one of `secondary` (draft), `warning` (pending_approval), `success` (issued),
-  `danger` (rejected).
+  `danger` (rejected, withdrawn).
+- `withdrawn_at`, `withdrawn_by` (`{ id, name }`, show only) and `withdrawal_reason` are set once the letter is
+  withdrawn; `public_url` stays.
 - `approval_steps` is on show responses (and lists with `?with_approval_steps=1`). The timeline's
   "Submitted" and "Issued" rows come from `created_by`/`status` and `issued_at`/`reference`; the review rows
   come from `approval_steps`.
@@ -272,8 +283,18 @@ Draft only (else `403`; check `permissions.update`). Accepts any of `letter_temp
 
 ### DELETE `letters/{letter}`
 
-Not allowed while `pending_approval`. Deleting an issued letter withdraws it: its public page then reads
-"Withdrawn". Returns `{ message }`.
+Drafts only (else `403`; check `permissions.delete`). Returns `{ message }`.
+
+### POST `letters/{letter}/withdraw`
+
+Issued letters only (else `403`; check `permissions.withdraw`).
+
+```json
+{ "reason": "Sent to the wrong tenant." }
+```
+
+`reason` is optional (max 1000). Sets `status` to `withdrawn` with `withdrawn_at`, `withdrawn_by` and
+`withdrawal_reason`. Returns `{ message, letter }`.
 
 ### POST `letters/{letter}/submit`
 
@@ -313,6 +334,7 @@ page (Company information, or the property edit form).
 
 - Issued: QR code top-right of page 1, company header image, the body, the footer image at the bottom of page 1.
   Pages 2 and on carry only the company logo, small, top-right.
+- Withdrawn: as issued (the frozen snapshot and the QR code), with a WITHDRAWN watermark.
 - Draft / pending: no QR code, a DRAFT watermark, and tags re-resolved live.
 - A rejected letter is final and cannot be exported (`403`).
 
@@ -351,9 +373,9 @@ Example: `TRM/WG/JN/1226/001`.
 ## Public verification page
 
 Opened by scanning the QR code. `public_url` on an issued letter is
-`{APP_URL}/letters/{token}` (40 character token). No sign-in, no PDF route: it shows **metadata only**
+`{APP_URL}/letters/{token}` (40 character token), and stays once the letter is withdrawn. No sign-in, no PDF route: it shows **metadata only**
 (reference, letter type, sender name and company, recipient name, issued date) and a badge: **Verified**,
-or **Withdrawn** when the letter was deleted. Drafts, pending and rejected letters return `404`. It is a
+or **Withdrawn** once the letter is withdrawn. Drafts, pending and rejected letters return `404`. It is a
 server-rendered HTML page, not an API; the SPA does not render it.
 
 ## Company and property fields
