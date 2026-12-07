@@ -10,13 +10,20 @@ Templates (the reusable text) are documented in `settings/letter-templates.md`.
 
 ## Concepts
 
-- **One lease, its tenant.** A letter has exactly one `lease_id`. The recipient (`recipient_user_id`) is that
-  lease's tenant and the property (`facility_id`) is that lease's property; both are stored on the letter. The
-  form picks a property first, then one of its leases (`GET leases?filter[facility_id]=`).
+- **One lease, its tenant.** A Reminder, Demand or Distress Notice letter has exactly one `lease_id`. The
+  recipient (`recipient_user_id`) is that lease's tenant and the property (`facility_id`) is that lease's
+  property; both are stored on the letter. The form picks a property first, then one of its leases
+  (`GET leases?filter[facility_id]=`).
+- **Other letters: a group, several people, one copy each.** An `other` letter is the general letter. It is
+  written to a `recipient_group` (`tenant`, `supplier`, `landlord`, `staff`) and to the people chosen
+  (`recipient_user_ids`), with no lease. It is approved **once**; on issue each recipient gets a **copy** of
+  their own: a letter of its own (`parent_id` = the written letter) with its own reference, QR code, PDF,
+  sends and withdrawal. The written letter itself never gets a reference. See "Other letters" below.
 - **The sender is the initiator.** `sender_id` is the user who created the letter. The `{{sender_*}}` tags
   and the signature are theirs. Approvers never sign a letter.
-- **Letter types live in code.** `reminder`, `demand`, `distress_notice`. Each has a label, a target group
-  (`tenant` for all three today) and the tag groups it offers. Read them from `GET letters/types`.
+- **Letter types live in code.** `reminder`, `demand`, `distress_notice`, `other`. Each has a label, a target
+  group (`tenant`, or `any` for `other`, whose group is chosen on the letter) and the tag groups it offers.
+  Read them from `GET letters/types`.
 - **Statuses:** `draft` -> `pending_approval` -> `issued` -> `withdrawn`, or `rejected`. Rejection is final
   (view only; write a new letter).
 - **Only a draft is deleted.** An issued letter is never deleted: it is **withdrawn**
@@ -66,6 +73,7 @@ letters of properties they are allocated to.
 | `POST` | `letters/{letter}/submit` | `update-letter` (draft only) |
 | `GET` | `letters/{letter}/pdf` | `export-letter` |
 | `POST` | `letters/{letter}/send` | `send-letter` (issued only) |
+| `POST` | `letters/{letter}/send-all` | `send-letter` (an issued Other letter) |
 
 Responses use the usual envelope: a single record is `{ "data": { "message"?, "letter": {...} } }`, a list is
 `{ "data": [...], "links": {...}, "meta": {...} }`.
@@ -129,10 +137,14 @@ markup the server built; insert as HTML, as with LOO tags).
 | `company` | `company_name`, `company_address`, `company_phone`, `company_email`, `company_kra_pin` | all |
 | `letter` | `reference_number`, `letter_date`, `letter_type` | all |
 | `sender` | `sender_name`, `sender_title` (role), `sender_email`, `sender_phone`, `sender_signature` (html) | all |
-| `tenant` | `tenant_name`, `tenant_code`, `tenant_email`, `tenant_phone`, `tenant_postal_address`, `tenant_id_number`, `tenant_kra_pin` | all |
-| `lease` | `lease_number`, `property_name`, `property_address`, `unit_names`, `lease_start_date`, `lease_end_date`, `monthly_rent`, `billing_frequency`, `landlord_name` | all |
+| `tenant` | `tenant_name`, `tenant_code`, `tenant_email`, `tenant_phone`, `tenant_postal_address`, `tenant_id_number`, `tenant_kra_pin` | reminder, demand, distress_notice |
+| `lease` | `lease_number`, `property_name`, `property_address`, `unit_names`, `lease_start_date`, `lease_end_date`, `monthly_rent`, `billing_frequency`, `landlord_name` | reminder, demand, distress_notice |
 | `balance` | `balance_as_of`, `total_balance`, `overdue_balance`, `oldest_unpaid_date`, `days_overdue`, `aging_0_30`, `aging_31_60`, `aging_61_90`, `aging_90_plus`, `last_payment_date`, `last_payment_amount`, `unpaid_invoices_table` (html) | reminder, demand, distress_notice |
 | `demand` | `payment_deadline_days` (input, number, required), `payment_deadline_date` (letter date + days), `payment_bank_details` | demand |
+| `subject` | `letter_subject` (input, text, required) | other |
+| `recipient` | `recipient_name`, `recipient_email`, `recipient_phone`, `recipient_postal_address`, `recipient_kra_pin`, `recipient_registration_number`, `recipient_group` ("Tenant", "Supplier", "Landlord", "Staff") | other |
+| `property` | `property_name`, `property_address`: the property a tenant letter was narrowed to; blank (and listed in `unresolved_tags`) otherwise | other |
+| `staff` | `recipient_department`, `recipient_office`: the recipient's, on a staff letter; blank otherwise | other |
 | `distress` | `distress_amount` (input, number, optional; blank = overdue balance), `auctioneer_name` (input, text), `auctioneer_firm` (input, text), `auctioneer_licence_no` (input, text), `notice_period_days` (input, number, required), `distress_date` (letter date + notice days) | distress_notice |
 
 Money tags (`total_balance`, `overdue_balance`, `aging_*`, `last_payment_amount`, `monthly_rent`,
@@ -155,6 +167,9 @@ Nothing is saved.
   "input_values": { "payment_deadline_days": 14 }
 }
 ```
+
+For an Other letter send `recipient_group`, the first chosen person as `recipient_user_id` (the preview reads
+as that person's copy) and, for tenants narrowed to a property, `facility_id`; no `lease_id`.
 
 - `letter_template_id` may be any template of the company (a draft template can be previewed; only an approved, active one can be used to create a letter). It and `content` are alternatives. If `content` is sent it wins (the letter form's edited
   copy). If only the template is sent, its content is used. When neither a template nor `letter_type` is
@@ -191,11 +206,14 @@ letterhead, the filled body and a DRAFT watermark, no QR code. Permission `expor
 
 ### GET `letters`
 
-Filters: `filter[search]` (reference or tenant name/email), `filter[letter_type]`, `filter[status]`,
-`filter[recipient_user_id]`, `filter[issued_between]` (`Y-m-d,Y-m-d` on `issued_at`, the end day inclusive;
+Filters: `filter[search]` (reference or recipient name/email), `filter[letter_type]`, `filter[status]`,
+`filter[recipient_user_id]`, `filter[recipient_group]`, `filter[issued_between]` (`Y-m-d,Y-m-d` on `issued_at`, the end day inclusive;
 see `list-filters.md`), `filter[facility_id]`, `filter[lease_id]`. Sorts: `id`, `reference`, `status`, `letter_type`, `issued_at`, `created_at` (default
 `-id`). Pagination: `per_page`, `page`. Rows omit `approval_steps` unless `?with_approval_steps=1`, and omit
 `content`.
+
+An Other letter is listed while it is a draft, pending or rejected (`recipient_user_id` null,
+`recipients_count` set). Once issued it is listed as its copies, one row each, and no longer itself.
 
 ### POST `letters`
 
@@ -220,6 +238,29 @@ see `list-filters.md`), `filter[facility_id]`, `filter[lease_id]`. Sorts: `id`, 
 
 Creates a `draft`. Response: `{ "data": { "message": "Letter created successfully.", "letter": {...} } }`.
 Validation errors are keyed by field (`letter_template_id`, `lease_id`, ...).
+
+**Other letters** take, instead of `lease_id`:
+
+```json
+{
+  "letter_template_id": 9,
+  "recipient_group": "staff",
+  "recipient_user_ids": [41, 57, 63],
+  "facility_id": null,
+  "recipient_filters": { "company_department_id": 3, "company_office_id": null },
+  "content": null,
+  "input_values": { "letter_subject": "Office closure on Friday" }
+}
+```
+
+| Field | Required | Notes |
+|---|---|---|
+| `recipient_group` | yes | `tenant`, `supplier`, `landlord` or `staff` (`422 errors.recipient_group`) |
+| `recipient_user_ids` | yes | 1 to 500 user ids, kept in the order sent. Each must be of the group (`422 errors.recipient_user_ids`): a **tenant** has a lease with the company that is not rejected (in `facility_id` when sent), a **supplier** is in the vendor group, a **landlord** in the landlord group, **staff** a user of the company. Pick them from `users/tenants?filter[facility_id]=`, `users/vendors`, `users/landlords`, `access-management/company-users?filter[company_department_id]=&filter[company_office_id]=` |
+| `facility_id` | no | Tenants only: narrows them to that property, and the copies' references take its initials. Ignored for other groups |
+| `recipient_filters` | no | Staff only: `{ company_department_id, company_office_id }`, the narrowing used to pick them, kept so the form can show it again. Not a recipient rule |
+
+The recipients are checked again on Submit (a tenant may have left since).
 
 ### GET `letters/{letter}`
 
@@ -340,6 +381,32 @@ page (Company information, or the property edit form).
 
 Filename is `Letter-{reference with / as -}.pdf` (or `Letter-draft-{id}.pdf`).
 
+### Other letters on show
+
+An Other letter written to several people (`parent_id` null) carries:
+
+- `recipient_group` `{ value, label }`, `recipient_user_ids`, `recipients_count`, `recipient_filters`
+- `recipients`: `[{ id, name, email }]`, the people chosen, in order (show only)
+- `copies`: `[{ id, reference, status, recipient: { id, name, email }, dispatches_count }]`, one per
+  recipient once issued, empty before
+- `permissions.sendAll`: true for an issued one when the user may send letters
+
+Its own `GET letters/{id}/pdf` is a DRAFT specimen read as the first recipient's copy; once issued, show a
+copy's PDF instead. Each copy is an ordinary issued letter: `parent_id`, `parent: { id, recipients_count }`,
+its own `reference`, `public_url`, PDF, `send`, `withdraw`. Its `approval_steps` are the written letter's.
+
+### POST `letters/{letter}/send-all`
+
+An issued Other letter only (else `403`; check `permissions.sendAll`). Emails every issued copy to its own
+recipient with the same subject and message, each with its PDF (one dispatch per copy). Withdrawn copies are
+not sent; a recipient with no email on file is skipped.
+
+```json
+{ "subject": "Office closure", "message": "Please read the attached letter." }
+```
+
+Returns `{ message, sent, skipped: [{ id, name }], letter }`. `422 errors.status` when no copy is issued.
+
 ### POST `letters/{letter}/send`
 
 Issued letters only (else `403`; check `permissions.send`). `422 errors.status` is returned only if the status check is reached some other way.
@@ -350,7 +417,7 @@ Issued letters only (else `403`; check `permissions.send`). `422 errors.status` 
 
 | Field | Required | Notes |
 |---|---|---|
-| `email` | no | Override address. Default is the tenant's email. If neither exists, `422 errors.email` |
+| `email` | no | Override address. Default is the recipient's email. If neither exists, `422 errors.email` |
 | `subject` | yes | max 255 |
 | `message` | no | Shown in the email body |
 
@@ -362,6 +429,10 @@ Queues an email with the PDF attached and logs a `letter_dispatches` row. Return
 `{company.reference_initials}/{property.reference_initials}/{sender initials}/{MMYY}/{serial}`
 
 Example: `TRM/WG/JN/1226/001`.
+
+A letter with no property (an Other letter to suppliers, landlords, staff, or tenants not narrowed to a
+property) takes the fixed segment `GEN`: `TRM/GEN/JN/1226/004`. Each copy of an Other letter takes the next
+serial of its sender, so a letter to three people uses three numbers.
 
 - Company and property initials are typed in by hand (see "Company and property fields"). The sender initials
   are derived from the sender's name (James Njoroge -> `JN`).

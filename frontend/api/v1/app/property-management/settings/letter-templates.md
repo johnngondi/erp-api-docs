@@ -67,7 +67,7 @@ Row `permissions`: `submit` is true for a `draft` template; `activate` is true o
 | Field | Required | Notes |
 |---|---|---|
 | `name` | yes | max 255, unique per company among live templates |
-| `letter_type` | yes | `reminder`, `demand` or `distress_notice` |
+| `letter_type` | yes | `reminder`, `demand`, `distress_notice` or `other`. An `other` template has `target_group: "any"`: it can be used for any recipient group, chosen on the letter |
 | `content` | yes | HTML from the LOO document editor with `{{tokens}}`. Stored as authored, except that script/embed elements, inline event handlers and `javascript:` links are stripped. Tokens the type does not offer are `422 errors.content` |
 | `is_active` | no | Rejected with `422 errors.is_active` unless the template is approved, so on create it must be absent/false |
 
