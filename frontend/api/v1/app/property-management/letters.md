@@ -10,8 +10,9 @@ Templates (the reusable text) are documented in `settings/letter-templates.md`.
 
 ## Concepts
 
-- **One tenant, one lease.** A letter has one `recipient_user_id` and exactly one `lease_id` (the lease must
-  belong to that tenant). The property (`facility`) is the lease's property and is stored on the letter.
+- **One lease, its tenant.** A letter has exactly one `lease_id`. The recipient (`recipient_user_id`) is that
+  lease's tenant and the property (`facility_id`) is that lease's property; both are stored on the letter. The
+  form picks a property first, then one of its leases (`GET leases?filter[facility_id]=`).
 - **The sender is the initiator.** `sender_id` is the user who created the letter. The `{{sender_*}}` tags
   and the signature are theirs. Approvers never sign a letter.
 - **Letter types live in code.** `reminder`, `demand`, `distress_notice`. Each has a label, a target group
@@ -195,7 +196,7 @@ Filters: `filter[search]` (reference or tenant name/email), `filter[letter_type]
 ```json
 {
   "letter_template_id": 7,
-  "recipient_user_id": 41,
+  "facility_id": 12,
   "lease_id": 88,
   "content": null,
   "input_values": { "payment_deadline_days": 14 }
@@ -205,8 +206,9 @@ Filters: `filter[search]` (reference or tenant name/email), `filter[letter_type]
 | Field | Required | Notes |
 |---|---|---|
 | `letter_template_id` | yes | Must be `approved` **and** `is_active`. `letter_type` is taken from it |
-| `recipient_user_id` | yes | A tenant of the company |
-| `lease_id` | yes | Must be a lease of that tenant. Its property becomes `facility_id` |
+| `facility_id` | no | The property picked on the form. When sent, the lease must be one of its leases (`422 errors.lease_id`) |
+| `lease_id` | yes | A lease with a tenant. Its tenant becomes `recipient_user_id` and its property `facility_id` |
+| `recipient_user_id` | no | Optional. When sent, it must be the lease's tenant (`422 errors.lease_id`) |
 | `content` | no | The editable copy of the body. Omitted/null = a copy of the template's content |
 | `input_values` | no | Values for the type's `input` tags, keyed by tag key. `required` ones are enforced on **Submit**, not on save, so a draft can be saved half-filled |
 
@@ -265,7 +267,7 @@ Notes:
 
 ### PATCH `letters/{letter}`
 
-Draft only (else `403`; check `permissions.update`). Accepts any of `letter_template_id`, `recipient_user_id`, `lease_id`, `content`,
+Draft only (else `403`; check `permissions.update`). Accepts any of `letter_template_id`, `facility_id`, `lease_id`, `recipient_user_id`, `content`,
 `input_values`. Same rules as create. Returns `{ message, letter }`.
 
 ### DELETE `letters/{letter}`
