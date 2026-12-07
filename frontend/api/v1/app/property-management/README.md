@@ -39,6 +39,9 @@ Base prefix:
   - `docs/frontend/app/property-management/reports/billings-and-collections.md`
 - Settings
   - `docs/frontend/app/property-management/settings.md`
+- Letters (templates, letters, reference numbers, QR verification)
+  - `docs/frontend/api/v1/app/property-management/letters.md`
+  - `docs/frontend/api/v1/app/property-management/settings/letter-templates.md`
 - Lease Management
   - `docs/frontend/app/property-management/lease-management/lease-applications.md`
   - `docs/frontend/app/property-management/lease-management/leases.md`

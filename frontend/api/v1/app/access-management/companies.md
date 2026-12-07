@@ -69,6 +69,9 @@ Create payload table:
 | `text_color_on_accent_bg` | string&#124;null | No | `null` | Hex text colour printed on `accent_color`; falls back to `COMPANY_TEXT_COLOR_ON_ACCENT_BG` (`#ffffff`) |
 | `profile_photo_path` | string&#124;int&#124;null | No | `null` | Company logo: the upload `id` from the uploads endpoint, or a storage path. Stored as a string |
 | `light_logo_path` | string&#124;int&#124;null | No | `null` | Light logo, drawn on `brand_color` in the header of every email: the upload `id` from the uploads endpoint, or a storage path. Stored as a string. Use a PNG or JPG; mail clients do not show SVG |
+| `reference_initials` | string&#124;null | No | `null` | Prefix of letter references (max 10, uppercase `A-Z0-9`; lowercase is uppercased). See `property-management/letters.md` |
+| `letterhead_header_upload_id` | int&#124;null | No | `null` | Upload `id` of the image printed at the top of page 1 of every letter (jpg/jpeg/png). `null` clears it |
+| `letterhead_footer_upload_id` | int&#124;null | No | `null` | Upload `id` of the image printed at the bottom of page 1 of every letter |
 | `type_of_properties` | array&#124;null | No | `null` | Optional array |
 | `collection_contract` | boolean | No | `false` | Collection contract enabled flag |
 | `registration_type` | string&#124;null | No | `null` | `national_id` or `business_license` or `passport` |
@@ -131,6 +134,11 @@ Company object keys:
 | `profile_photo_url` | string | Always present. Resolved by the `HasProfilePhoto` concern: storage URL for `profile_photo_path`, or a generated avatar built from the company name when no logo is set |
 | `light_logo_path` | string&#124;null | Always present; `null` when no light logo is set |
 | `light_logo_url` | string&#124;null | Always present. The upload's preview URL or the storage URL for `light_logo_path`; `null` when none is set (no avatar fallback) |
+| `reference_initials` | string&#124;null | Letter reference prefix |
+| `letterhead_header_upload_id` | int&#124;null | |
+| `letterhead_header_url` | string&#124;null | Upload preview URL; `null` when none |
+| `letterhead_footer_upload_id` | int&#124;null | |
+| `letterhead_footer_url` | string&#124;null | Upload preview URL; `null` when none |
 | `is_selected` | boolean | |
 | `type_of_properties` | array&#124;null | |
 | `collection_contract` | boolean | |

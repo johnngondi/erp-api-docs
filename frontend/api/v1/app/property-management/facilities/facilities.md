@@ -642,6 +642,13 @@ Facility response example:
 }
 ```
 
+### 6.2.1 Letter reference initials
+
+The facility create and update payloads (and the facility resource) carry `reference_initials`: string or `null`,
+max 10, uppercase `A-Z0-9` (lowercase input is uppercased). It is the property segment of a letter reference
+(`TRM/WG/JN/1226/001`, here `WG`). Typed by hand, never auto-filled. A `null` value blocks submitting a letter for
+this property. See `../letters.md`.
+
 ## 6.3 Block
 
 Create/update payload:
