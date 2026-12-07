@@ -149,7 +149,7 @@ Nothing is saved.
 }
 ```
 
-- `letter_template_id` and `content` are alternatives. If `content` is sent it wins (the letter form's edited
+- `letter_template_id` may be any template of the company (a draft template can be previewed; only an approved, active one can be used to create a letter). It and `content` are alternatives. If `content` is sent it wins (the letter form's edited
   copy). If only the template is sent, its content is used. When neither a template nor `letter_type` is
   given, 422.
 - `letter_type` is required when no template is sent (it decides which tags exist).
@@ -173,7 +173,7 @@ Nothing is saved.
 } }
 ```
 
-`html` is the merged body fragment (sanitised). Show it on the page canvas; for the letterhead look use
+`html` is the merged body fragment (tag values are escaped; html tags go through the sanitiser). Show it on the page canvas; for the letterhead look use
 `letters/preview/pdf`.
 
 ### POST `letters/preview/pdf`
@@ -237,7 +237,7 @@ Validation errors are keyed by field (`letter_template_id`, `lease_id`, ...).
   "issued_at": { "raw": "2026-12-03T15:42:10+03:00", "formatted": "03 Dec, 2026", "diff": "4 days ago" },
   "created_at": { "raw": "...", "formatted": "03 Dec, 2026", "diff": "..." },
   "updated_at": { "raw": "...", "formatted": "03 Dec, 2026", "diff": "..." },
-  "public_url": "https://app.example.com/letters/Wq8...40chars.../",
+  "public_url": "https://app.example.com/letters/Wq8...40chars...",
   "dispatches": [
     {
       "id": 2, "sent_at": { "raw": "...", "formatted": "04 Dec, 2026", "diff": "..." },
@@ -265,7 +265,7 @@ Notes:
 
 ### PATCH `letters/{letter}`
 
-Draft only (else 403). Accepts any of `letter_template_id`, `recipient_user_id`, `lease_id`, `content`,
+Draft only (else `403`; check `permissions.update`). Accepts any of `letter_template_id`, `recipient_user_id`, `lease_id`, `content`,
 `input_values`. Same rules as create. Returns `{ message, letter }`.
 
 ### DELETE `letters/{letter}`
@@ -302,7 +302,8 @@ page (Company information, or the property edit form).
 2. **Required input missing**: `errors.input_values.<key>` (e.g. `input_values.payment_deadline_days`).
 3. **No active approval template for letters**: `code: "no_approval_template"`. An administrator must create
    one under access-management approval templates (model `App\Models\Letter`).
-4. Already submitted / rejected: `errors.status`.
+4. Not a draft (already submitted, issued or rejected): `403`, since the `submit` row permission is false. Check `permissions.submit` before offering the button.
+5. The sender has no name to take initials from, found at issue: `errors.sender_id`.
 
 ### GET `letters/{letter}/pdf`
 
@@ -310,13 +311,14 @@ page (Company information, or the property edit form).
 
 - Issued: QR code top-right of page 1, company header image, the body, the footer image at the bottom of page 1.
   Pages 2 and on carry only the company logo, small, top-right.
-- Draft / pending / rejected: no QR code, a DRAFT watermark, and tags re-resolved live.
+- Draft / pending: no QR code, a DRAFT watermark, and tags re-resolved live.
+- A rejected letter is final and cannot be exported (`403`).
 
 Filename is `Letter-{reference with / as -}.pdf` (or `Letter-draft-{id}.pdf`).
 
 ### POST `letters/{letter}/send`
 
-Issued letters only (else `422 errors.status`).
+Issued letters only (else `403`; check `permissions.send`). `422 errors.status` is returned only if the status check is reached some other way.
 
 ```json
 { "email": "accounts@example.com", "subject": "Demand for rent arrears", "message": "Please find our letter attached." }
@@ -367,7 +369,7 @@ Accepted by the company create and update endpoints, returned by the company res
 Response additions: `reference_initials`, `letterhead_header_upload_id`, `letterhead_header_url`,
 `letterhead_footer_upload_id`, `letterhead_footer_url` (the upload preview URL, or `null`). Upload with the
 existing file-management uploads endpoint, then send the returned `id`, exactly like the company logo.
-Pages 2 and on print the company logo (`profile_photo_path`), small and top-right.
+Pages 2 and on print the company logo (`profile_photo_path`), small and top-right. Images are not type-checked server-side beyond the upload existing: send jpg/jpeg/png. The same fields are accepted by the settings company endpoint (`common/settings/companies`). `reference_initials` is trimmed and uppercased before validation on both company endpoints and on the property endpoint; a blank string clears it.
 
 ```json
 PATCH /api/v1/app/{company}/access-management/companies/{id}

@@ -68,7 +68,7 @@ Row `permissions`: `submit` is true for a `draft` template; `activate` is true o
 |---|---|---|
 | `name` | yes | max 255, unique per company among live templates |
 | `letter_type` | yes | `reminder`, `demand` or `distress_notice` |
-| `content` | yes | HTML from the LOO document editor with `{{tokens}}`. Sanitised on save. Unknown tokens (not offered by the type) are `422 errors.content` |
+| `content` | yes | HTML from the LOO document editor with `{{tokens}}`. Stored as authored, except that script/embed elements, inline event handlers and `javascript:` links are stripped. Tokens the type does not offer are `422 errors.content` |
 | `is_active` | no | Rejected with `422 errors.is_active` unless the template is approved, so on create it must be absent/false |
 
 Creates a `draft`. Returns `{ message: "Letter template created successfully.", letter_template }`.
@@ -113,7 +113,7 @@ No body. Starts the approval chain (model `App\Models\LetterTemplate`). Result `
 - `approved` straight away when none applies (a bypass role, or an empty chain). It is not Active yet.
 
 `422`: `code: "no_approval_template"` when the company has no active approval template for letter templates;
-`errors.status` when not a draft; `errors.content` when empty.
+`errors.content` when empty. A template that is not a draft is refused with `403` (the `submit` row permission is false).
 
 ## Template preview (mockup 04)
 
