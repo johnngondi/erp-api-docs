@@ -3314,7 +3314,7 @@ When a statement line cannot be matched (a bank charge, interest, an external tr
 | `id` | bigint | | Primary key. |
 | `bank_account_id` | bigint | bank_accounts.id | The account. |
 | `signature` | varchar | | Hash of the statement line. Unique with `bank_account_id`. |
-| `classification` | varchar | | One of: `direct_credit_customer_receipt`, `interest_received`, `bank_refund_fee_reversal`, `loan_drawdown`, `inter_account_transfer_in`, `fx_gain`, `bank_error_credit`, `external_transaction` (an external credit), `unidentified_credit`, `unrecognised_credit`, `bank_charge`, `excise_duty`, `interest_charged`, `direct_debit_standing_order`, `loan_repayment`, `dishonoured_cheque`, `dishonour_charge`, `card_merchant_commission`, `inter_account_transfer_out`, `fx_loss`, `garnishee_court_order`, `bank_error_debit`, `external_transaction_debit`, `unrecognised_debit`. |
+| `classification` | varchar | | One of: `direct_credit_customer_receipt`, `interest_received`, `bank_refund_fee_reversal`, `loan_drawdown`, `inter_account_transfer_in`, `fx_gain`, `bank_error_credit`, `external_transaction` (an external credit), `unidentified_credit`, `unrecognised_credit`, `bank_charge` (also covers excise duty; the former `excise_duty` class was merged into it on 2026-12-08), `interest_charged`, `direct_debit_standing_order`, `loan_repayment`, `dishonoured_cheque`, `dishonour_charge`, `card_merchant_commission`, `inter_account_transfer_out`, `fx_loss`, `garnishee_court_order`, `bank_error_debit`, `external_transaction_debit`, `unrecognised_debit`. |
 | `notes` | text, nullable | | Reconciler's remark. |
 | `bank_entry` | json | | The statement line itself. |
 

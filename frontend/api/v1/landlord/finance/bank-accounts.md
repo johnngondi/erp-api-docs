@@ -12,12 +12,13 @@ Base route:
 
 - `filter[search]`
 - `filter[status]`
+- `filter[has_integration]`
 - `filter[bank_branch_id]`
 - `filter[created_at]`
 
 ## Enum Filter Options
 
-- `filter[status]`: `active`, `inactive`
+- `filter[status]`: `pending`, `active`, `inactive`, `rejected` (a comma list is accepted, e.g. `active,inactive`). A new account is `pending` while the company's bank account approval is running; a `rejected` account is final
 
 ## Sorts
 

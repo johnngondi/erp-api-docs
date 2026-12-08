@@ -327,6 +327,21 @@ number, the till number or the short code, or that have 9+ digits (phone numbers
 - Otherwise the invoices are only returned in `suggestions.invoices` and the tenant in
   `suggestions.tenants`.
 
+### Integration accounts: the payment reference
+
+A bank account with `has_integration` ([bank account settings](../settings.md#bank-accounts)) is
+quoted to payers as `<integration_account_number><narration_delimiter><reference>`, for example
+`7770001#481` (see the `mobile_money` row on the invoice). For such an account the references are
+read **before** the strategies above:
+
+1. The reference is matched on the account's configured `narration_field` first: the **invoice id**
+   (`id`) or the **lease id** (`lease_id`).
+2. Then on the other of the two.
+
+A match on the invoice gives the suggestion reason *"Invoice INV0481 from the account's payment
+reference"*. The other strategies (payer phone, `INV` numbers typed as above, landlord identifier,
+payer name) stay as fallbacks when the reference matches nothing.
+
 ---
 
 ## 5. When the system receipts by itself

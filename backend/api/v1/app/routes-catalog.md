@@ -5,11 +5,11 @@ Base prefix for all routes below:
 /api/v1/app/{company}
 ```
 
-Total routes: **382**
+Total routes: **384**
 
 - Inbox and Me: **2**
 - Users: **26**
-- Property Management: **234**
+- Property Management: **236**
 - Facility Management: **97**
 - Project Management: **23**
 
@@ -141,6 +141,8 @@ See `docs/backend/api/v1/app/inbox-and-permissions.md`.
 | `PATCH` | `/api/v1/app/{company}/property-management/finance/payment-vouchers/{paymentVoucher}/cancel` | `app.property-management.finance.payment-vouchers.` | `App\Http\Controllers\Api\V1\App\PropertyManagement\Finance\PaymentVouchers\CancelPaymentVoucherController` |
 | `PUT` | `/api/v1/app/{company}/property-management/finance/payment-vouchers/{paymentVoucher}/pay` | `app.property-management.finance.payment-vouchers.` | `App\Http\Controllers\Api\V1\App\PropertyManagement\Finance\PaymentVouchers\PayPaymentVoucherController` |
 | `PATCH` | `/api/v1/app/{company}/property-management/finance/payment-vouchers/{paymentVoucher}/release` | `app.property-management.finance.payment-vouchers.` | `App\Http\Controllers\Api\V1\App\PropertyManagement\Finance\PaymentVouchers\ReleasePaymentVoucherController` |
+| `PATCH` | `/api/v1/app/{company}/property-management/finance/payment-vouchers/{paymentVoucher}/backdate` | `app.property-management.finance.payment-vouchers.backdate` | `App\Http\Controllers\Api\V1\App\PropertyManagement\Finance\PaymentVouchers\BackdatePaymentVoucherController` |
+| `PATCH` | `/api/v1/app/{company}/property-management/finance/payment-vouchers/bulk-release` | `app.property-management.finance.payment-vouchers.bulk-release` | `App\Http\Controllers\Api\V1\App\PropertyManagement\Finance\PaymentVouchers\BulkReleasePaymentVouchersController` |
 | `GET` | `/api/v1/app/{company}/property-management/finance/payment-vouchers/create` | `app.property-management.finance.payment-vouchers.create` | `App\Http\Controllers\Api\V1\App\PropertyManagement\Finance\PaymentVouchers\PaymentVoucherController@create` |
 | `GET` | `/api/v1/app/{company}/property-management/finance/remittances` | `app.property-management.finance.remittances.index` | `App\Http\Controllers\Api\V1\App\PropertyManagement\Finance\Remittances\RemittanceController@index` |
 | `POST` | `/api/v1/app/{company}/property-management/finance/remittances` | `app.property-management.finance.remittances.store` | `App\Http\Controllers\Api\V1\App\PropertyManagement\Finance\Remittances\RemittanceController@store` |

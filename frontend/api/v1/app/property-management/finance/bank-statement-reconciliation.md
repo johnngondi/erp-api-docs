@@ -17,7 +17,7 @@ Reconciling a bank statement is a four-step flow:
      charge, deposit interest) but also a genuine receipt/payment captured only at
      the bank; or
    - **classify** it into the reconciliation taxonomy (statement classes C1–C10 /
-     D1–D14). Each item already carries a **`default_classification`** the server
+     D1, D3–D14). Each item already carries a **`default_classification`** the server
      inferred; the UI pre-selects it and lets the reconciler change it. The class's
      *resolution type* (timing / omission / error / bank issue / suspense) decides
      where it lands in the report.
@@ -115,7 +115,7 @@ Field reference (`result`):
   - `description` — transaction notes / details.
   - `money_in` — credit amount (`null` for a debit row).
   - `money_out` — debit amount (`null` for a credit row).
-  - `is_transaction_fee` — `true` for bank-levied charges (ledger fees, commission, excise duty).
+  - `is_transaction_fee` — `true` for bank-levied charges (ledger fees, commission, excise duty; classed as `bank_charge`).
   - `is_interest_earning` — `true` for interest / deposit interest credited by the bank.
 - `is_legible` — `false` when the document could not be read; see `feedback`.
 - `feedback` — user-facing message; `null` when legible.
@@ -302,7 +302,9 @@ Exact matches are **recorded immediately** (the cashbook row's
 line stored on `bank_entry`). The leftovers are then sent to AI, which proposes:
 - **possible matches** against other unmatched cashbook rows, and
 - candidates against **pending receipts** (money in) / **pending vouchers**
-  (money out) that have not been posted to the cashbook yet.
+  (money out) that have not been posted to the cashbook yet. A pending receipt dated
+  **outside the statement period** is no longer offered as a candidate (no filter when the
+  statement has no period).
 
 AI suggestions are **not** auto-recorded — they need user action.
 
@@ -363,7 +365,7 @@ AI suggestions are **not** auto-recorded — they need user action.
             "is_bank_side": true,
             "can_classify": true,
             "default_classification": "bank_charge",
-            "default_classification_info": { "value": "bank_charge", "code": "D1", "label": "Bank Charges & Ledger Fees", "description": "Account maintenance, transaction, RTGS, cheque book and service fees levied directly by the bank.", "side": "debit", "resolution_type": "omission", "landing_place": "adjusted_cashbook" }
+            "default_classification_info": { "value": "bank_charge", "code": "D1", "label": "Bank charges", "description": "Ledger fees, transaction fees, RTGS, cheque book and other service fees levied by the bank, together with the excise duty charged on them.", "side": "debit", "resolution_type": "omission", "landing_place": "adjusted_cashbook" }
           }
         ]
       },
@@ -397,7 +399,7 @@ AI suggestions are **not** auto-recorded — they need user action.
       `is_interest_earning`); a UI hint that booking to the cashbook is the *typical*
       resolution for this line.
     - `can_classify` — always `true`: any line may be classified into the statement
-      taxonomy (C1–C10 / D1–D14).
+      taxonomy (C1–C10 / D1, D3–D14).
     - `default_classification` — the statement class the server inferred for this
       line (e.g. a fee → `bank_charge`, interest → `interest_received`, otherwise
       `unrecognised_credit` / `unrecognised_debit`). **Pre-select it** in the
@@ -594,7 +596,7 @@ each block. This sample is fully **balanced** (`0.00`): both subtotals are
         { "label": "Receipts for the Month", "description": "", "amount": 2345000.00, "op": "ADD" },
         { "label": "Payments for the Month", "description": "", "amount": 1585000.00, "op": "LESS" },
         { "label": "Receipts from Prior Periods", "description": "A receipt recorded in the cashbook this period but banked in a prior period (receipted now, banked prior).", "amount": 0.00, "op": "LESS" },
-        { "label": "Bank Charges & Ledger Fees", "description": "Account maintenance, transaction, RTGS, cheque book and service fees levied directly by the bank.", "amount": 2357.50, "op": "LESS" },
+        { "label": "Bank charges", "description": "Ledger fees, transaction fees, RTGS, cheque book and other service fees levied by the bank, together with the excise duty charged on them.", "amount": 2357.50, "op": "LESS" },
         { "label": "Adjusted Cashbook Balance", "description": "", "amount": 12184960.01, "op": "SUBTOTAL" },
         { "label": "Balance per Bank Statement as at 09/07/2026", "description": "", "amount": 11924960.01, "op": "OPENING" },
         { "label": "Unrecognised Credits on Bank Statement", "description": "Default holding class: a credit appears on the statement, is absent from the cashbook, and has not yet been investigated.", "amount": 590000.00, "op": "LESS" },
@@ -618,7 +620,7 @@ each block. This sample is fully **balanced** (`0.00`): both subtotals are
           "subtotal": 590000.00
         },
         {
-          "group": "Bank Charges & Ledger Fees",
+          "group": "Bank charges",
           "op": "LESS",
           "items": [
             { "date": "2026-07-31", "particulars": "Ledger fees", "ref": null, "amount": 2357.50, "remarks": "" }
@@ -662,7 +664,7 @@ each block. This sample is fully **balanced** (`0.00`): both subtotals are
 Notes for this layout:
 - **Two `OPENING`s, two `SUBTOTAL`s.** Block A is the adjusted cashbook *from our
   books*: opening b/f + receipts − payments − `Receipts from Prior Periods`, then
-  omission/error adjustments (here, `Bank Charges & Ledger Fees` — bank-recorded,
+  omission/error adjustments (here, `Bank charges` — bank-recorded,
   not yet in our books → `LESS`). Block B is the adjusted cashbook *from the bank*:
   the statement closing balance, then timing (`Uncredited Receipts` `ADD`,
   `Unpresented Payments` `LESS`), bank-issue and suspense items. `RESULT` is Block A
@@ -775,6 +777,12 @@ one debit line:
   `{ group, op, items[], subtotal }`, `items[]` =
   `{ date, particulars, ref, amount, remarks }`. Each `subtotal` equals its
   matching summary row.
+- `matched_schedule[]` — the cashbook rows matched to a statement line in the period, for
+  the reconciler to tick off: `{ group, op: "MATCHED", items[], subtotal }`, with two groups,
+  `Matched receipts` and `Matched payments`. `items[]` has the same shape as
+  `detail_schedule` items (`{ date, particulars, ref, amount, remarks }`). It is a
+  listing only (neutral, not an adjustment): it does not feed any `rows[]` figure. It is empty when the statement has no period. **Reports saved earlier lack the key**,
+  so treat a missing `matched_schedule` as empty.
 
 - All amounts 2 dp; no intermediate rounding.
 - The report is deterministic and read-only — regenerate freely after each resolve
@@ -858,6 +866,9 @@ Rendering matches the on-screen table: `ADD` / `LESS` rows are prefixed `ADD: ` 
 `LESS: `, `OPENING` and `SUBTOTAL` are bold, and `RESULT` is emphasised and
 coloured green when `reconciling_difference.status` is `balanced`, red otherwise.
 Amounts carry the bank account's currency code.
+
+**The `matched_schedule` groups** (`Matched receipts`, `Matched payments`) are rendered after the
+workings, as further PDF pages and Excel tabs in the same style.
 
 **Groups with no items are omitted** from both formats. This matters for
 `credits_only`, which always returns its four `detail_schedule` groups even when
@@ -1025,7 +1036,7 @@ Response:
         { "value": "uncredited_receipts", "code": "R1", "label": "Uncredited Receipts (Deposits in Transit)", "description": "Cash, cheques or transfers banked at or near period end that the bank had not credited by the statement date. Fully valid - just late.", "side": "receipt", "resolution_type": "timing", "landing_place": "reconciliation_statement" }
       ],
       "statement": [
-        { "value": "bank_charge", "code": "D1", "label": "Bank Charges & Ledger Fees", "description": "Account maintenance, transaction, RTGS, cheque book and service fees levied directly by the bank.", "side": "debit", "resolution_type": "omission", "landing_place": "adjusted_cashbook" }
+        { "value": "bank_charge", "code": "D1", "label": "Bank charges", "description": "Ledger fees, transaction fees, RTGS, cheque book and other service fees levied by the bank, together with the excise duty charged on them.", "side": "debit", "resolution_type": "omission", "landing_place": "adjusted_cashbook" }
       ]
     }
   }
@@ -1034,7 +1045,7 @@ Response:
 
 - **`cashbook[]`** — 22 classes: receipts **R1–R11**, payments **P1–P11**. Use these
   to classify an outstanding **cashbook row** (§5.1).
-- **`statement[]`** — 24 classes: credits **C1–C10**, debits **D1–D14**. Use these
+- **`statement[]`** — 23 classes: credits **C1–C10**, debits **D1, D3–D14**. `excise_duty` (D2) was removed on 2026-12-08 and merged into `bank_charge` (D1, "Bank charges"); the other codes keep their numbers, so there is no D2. Stored classifications were rewritten by migration `2026_12_08_100100`, so send `bank_charge` for an excise duty line. Use these
   to classify an unrecorded **statement line** (§5.2).
 - Per class: `value` (the stored/POSTed value), `code` (R1…, C1…), `label`,
   `description` (render under the label), `side`
@@ -1095,7 +1106,7 @@ D13, bank issue) stays on the reconciliation statement.
 Request body (`application/json`):
 - `statement_token` (required) — token from extract.
 - `classification` (present, nullable) — any **statement** class `value` (C1–C10 /
-  D1–D14) from the [classifications endpoint](#classification-taxonomy), or `null`
+  D1, D3–D14) from the [classifications endpoint](#classification-taxonomy), or `null`
   to clear.
 - `bank_entry` (required) — the `statement` object from the `unrecorded` bucket (money_in **or** money_out).
 - `notes` (optional).
