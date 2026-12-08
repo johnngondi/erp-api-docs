@@ -18,6 +18,8 @@ Base prefix:
   - `docs/frontend/api/v1/app/billing-addresses.md` (`facilities/{facility}/billing-addresses`)
 - Tickets
   - `docs/frontend/app/property-management/tickets.md`
+- Global search (top bar, BETA; `/app/{company}/search`, not under `property-management`)
+  - `docs/frontend/api/v1/app/global-search.md`
 - Procurement
   - `docs/frontend/app/property-management/procurement.md`
 - FRC sanctions list (quick action)
