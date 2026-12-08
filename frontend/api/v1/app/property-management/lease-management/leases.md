@@ -400,7 +400,7 @@ can be shown in any language, and **`lease_id`** when one lease is the reason (t
 | `not_active` | `lease_ids` | Yes | The lease is pending, suspended, terminated or rejected |
 | `activation_lease` | `lease_ids` | Yes | An activation lease |
 | `renewal_in_progress` | `lease_ids` | Yes | The lease has a renewal in progress |
-| `exit_notice` | `lease_ids` | Yes | The lease has an exit notice that was not rejected |
+| `exit_notice` | `lease_ids` | Yes | The lease has a **termination** exit notice that was not rejected (a pending deposit refund notice does not block a merge) |
 | `already_merging` | `lease_ids` | Yes | The lease is already being merged into another, or is a host with a merge waiting for approval |
 | `different_tenant` | `lease_ids` | | The leases belong to different tenants |
 | `different_property` | `lease_ids` | | The leases are on different properties |
@@ -657,6 +657,18 @@ it, and the edit sends it round its chain again.
   written, so editing a pending lease activated it behind its approval chain.)
 - With no lease approval template, and for leases promoted from a Letter of Offer, a lease is
   created `active`, and is edited as an active lease.
+
+## Exit notice links on the lease
+
+The lease resource (leases index and show) carries the exit notices raised on it:
+
+| Field | Meaning |
+|---|---|
+| `termination_exit_notice_id` | The latest non-rejected `termination` notice, or `null` |
+| `deposit_refund_exit_notice_id` | The latest non-rejected `deposit_refund` notice, or `null` |
+| `tenant_exit_notice_id` | The latest notice of either type. If that notice is deleted it falls back to the lease's other notice |
+
+See [Lease Exit Notices](lease-exit-notices.md#termination-and-deposit-refund-notices).
 
 ## Lease Status Actions
 

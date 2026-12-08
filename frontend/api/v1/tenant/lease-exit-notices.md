@@ -36,6 +36,7 @@ Supported query params:
   - `filter[id]`
   - `filter[exit_date]`
   - `filter[status]`
+  - `filter[type]`
   - `filter[created_at]`
   - `filter[initiated_by_id]`
   - `filter[lease.user_id]`
@@ -64,8 +65,13 @@ Request body:
 
 Notes:
 
-- `deposit_held` is computed automatically from paid lease deposit invoices.
-- `arrears` is computed automatically from unpaid/partially paid lease invoices.
+- The tenant portal can only raise **terminations**. Send `type: "termination"` or omit it; any other
+  `type` returns `403`.
+- Tenant notices are created with `refund_deposit=false`, so **no deposit, arrears or repair figures
+  are computed**: `deposit_held`, `arrears` and `repair_damages_cost` are `null` while the refund is
+  off. Staff may switch the refund on while the notice is pending.
+- A second termination on a lease that already has an open or completed one returns `422` (`lease_id`).
+- Repair fields sent by tenants are still ignored. `auto_credit_arrears` is removed.
 
 ## Update Exit Notice
 
@@ -75,6 +81,12 @@ Tenant can update only:
 
 - `exit_date`
 - `supporting_upload_id`
+
+## Notice resource additions
+
+- `type` (`{ value, label, color }`) and `refund_deposit` (boolean) are on every notice.
+- `deposit_held`, `arrears` and `repair_damages_cost` are `null` while the refund is off.
+- A **staff-issued deposit refund notice** appears in the tenant's list and show, read-only.
 
 ## Access Rules
 
@@ -116,6 +128,7 @@ Supported query params:
   - `filter[lease_id]`
   - `filter[exit_date]`
   - `filter[status]`
+  - `filter[type]`
   - `filter[created_at]`
   - `filter[initiated_by_id]`
   - `filter[lease.user_id]`
@@ -145,7 +158,8 @@ Request body:
 
 Notes:
 
-- `deposit_held` and `arrears` are computed automatically.
+- `type` and `refund_deposit` behave as on the nested route above (terminations only, no figures
+  computed).
 - If `lease_id` is not owned by the authenticated tenant, API returns `404`.
 
 ## Show Exit Notice

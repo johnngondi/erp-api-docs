@@ -29,6 +29,17 @@ Class: `App\Enums\AssetValueChangeType`
 | `appreciate` | `success` |
 | `depreciate` | `warning` |
 
+## BankAccountStatus
+
+Class: `App\Enums\BankAccountStatus`
+
+| Value | Color |
+|---|---|
+| `pending` | `warning` |
+| `active` | `success` |
+| `inactive` | `danger` |
+| `rejected` | `danger` |
+
 ## BidStatus
 
 Class: `App\Enums\BidStatus`
@@ -397,6 +408,15 @@ Class: `App\Enums\SystemType`
 |---|---|
 | `first-party` | `success` |
 | `third-party` | `warning` |
+
+## TenantExitNoticeType
+
+Class: `App\Enums\TenantExitNoticeType`
+
+| Value | Color |
+|---|---|
+| `termination` | `danger` |
+| `deposit_refund` | `info` |
 
 ## TenantStatementStatus
 
