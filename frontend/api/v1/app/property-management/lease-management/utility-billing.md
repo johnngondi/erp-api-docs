@@ -297,6 +297,22 @@ Rows are **per lease**, never per meter — `summary.total_rows` counts leases.
 - If leases have meters but **none** of the meters has been submitted for the period:
   `The readings for the meters have not been submitted for this period.`
 
+### Existing provider bill (`existing_bill`)
+
+The response carries `existing_bill`, so the billing screen can warn before the run is processed:
+
+```json
+"existing_bill": { "id": 57942, "number": "2610I0017842102", "date": "2026-12-03", "utility_billing_id": 31 }
+```
+
+or `null`. It is the **live provider bill raised by a billing run of the same company, property and
+utility during the current calendar month**: `id` is the facility bill id, `number` its bill number
+(`null` when none) and `date` its date (`YYYY-MM-DD`, `null` when none), and `utility_billing_id`
+the run that raised it. A cancelled, reversed or deleted bill does not count.
+
+When `existing_bill` is not `null`, untick **Generate provider bill** (`generate_bill: false`) before
+processing, or [Process](#process-utility-billing) answers `422`.
+
 ### Meters not submitted (`unsubmitted_meters`)
 
 When **some** meters were submitted but others were not, the fetch still succeeds and the
@@ -475,6 +491,7 @@ images collected, `meters[]` holding the detail). Lease 102 has no meter for the
     }
   ],
   "unsubmitted_meters": [],
+  "existing_bill": null,
   "summary": {
     "total_rows": 2,
     "billable_rows": 1,
@@ -618,6 +635,20 @@ Provider bill math (gross-inclusive): `amount = total_bill_amount − bill_tax_a
 is matched by `facility_id` + `utility_id` (fallback: `facility_id` + the utility's
 `vendor_id` from `facility_utilities`). If no contract is found, tenant invoices are
 still created and a warning is returned.
+
+**A second provider bill in the same month is refused (422).** When `generate_bill` is `true` (the
+default when omitted) and the fetch's [`existing_bill`](#existing-provider-bill-existing_bill) would
+be non-null for this company, property and utility, the request answers `422` on `generate_bill` and
+**bills nothing**:
+
+```json
+{
+  "message": "A provider bill for Electricity at ACK Gardens already exists for December 2026. Untick \"Generate provider bill\" to bill the tenants only.",
+  "errors": { "generate_bill": ["A provider bill for Electricity at ACK Gardens already exists for December 2026. Untick \"Generate provider bill\" to bill the tenants only."] }
+}
+```
+
+`generate_bill: false` never creates a provider bill and is unaffected by an existing one.
 
 **A provider bill is never raised twice.** Before raising it, the processor looks for a live
 bill (not deleted, not `cancelled`) on a **utility contract** (`facility_contracts.utility_id`

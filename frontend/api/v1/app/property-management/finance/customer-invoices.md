@@ -216,9 +216,16 @@ by hand. Bulk verify does the same for each invoice.
 |---|---|---|---|
 | `customer_invoice_ids` | Yes | array[int] | At least 2, distinct |
 
-Builds one new `unverified` invoice holding every line of the merged ones (one line per bill, each
-keeping its bill's notes). The merged invoices are removed (`merged_into_id` is set on them) and their
-bills now point at the new one. The new invoice's notes join theirs, and it needs verifying again.
+Builds one new invoice holding every line of the merged ones (one line per bill, each keeping its
+bill's notes). The merged invoices are removed (`merged_into_id` is set on them) and their bills now
+point at the new one. The new invoice's notes join theirs.
+
+Every source must be `unverified`, **or** every source must be `verified`; the two cannot be mixed:
+
+| Sources | The merged invoice |
+|---|---|
+| All `unverified` | `unverified`, and a verification task is raised for the verifiers (it needs verifying again) |
+| All `verified` | Created `verified`, with `verified_at` set to now and `verified_by_id` the merging user. Fee bills already posted at verification move across unchanged and are **not posted again**. No verification task is raised |
 
 `403` when any of them is already in QuickBooks, signed or cancelled (`Only customer invoices not yet
 sent to QuickBooks can be merged.`), or the user lacks `merge-customer-invoice`.
@@ -227,6 +234,7 @@ sent to QuickBooks can be merged.`), or the user lacks `merge-customer-invoice`.
 
 - belongs to another customer (`Only invoices of the same customer can be merged.`)
 - is in another currency (`Only invoices in the same currency can be merged.`)
+- is `verified` while another is not (`Verified customer invoices can only be merged with other verified ones. Verify the rest first.`, on `customer_invoice_ids.0`)
 
 Response: `{ "message": "Customer invoices merged.", "customer_invoice": { ...detail } }`.
 

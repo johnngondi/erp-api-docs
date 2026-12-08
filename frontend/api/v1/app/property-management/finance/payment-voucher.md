@@ -15,7 +15,9 @@ Base route:
 - `PUT /payment-vouchers/{paymentVoucher}` — edit while `pending` (see [Edit a payment voucher](#edit-a-payment-voucher))
 - `DELETE /payment-vouchers/{paymentVoucher}`
 - `PATCH /payment-vouchers/{paymentVoucher}/cancel`
-- `PATCH /payment-vouchers/{paymentVoucher}/release`
+- `PATCH /payment-vouchers/{paymentVoucher}/release` — optional `release_date` (see [Release a voucher](#release-a-voucher))
+- `PATCH /payment-vouchers/bulk-release` — release several pending vouchers at once (see [Release several vouchers](#release-several-vouchers))
+- `PATCH /payment-vouchers/{paymentVoucher}/backdate` — change a released voucher's release date (see [Change the release date](#change-the-release-date))
 - `PATCH /payment-vouchers/{paymentVoucher}/reverse` — back to `pending` after release (see [Reverse a released voucher](#reverse-a-released-voucher))
 - `PUT /payment-vouchers/{paymentVoucher}/pay` — the bank's advice; on a landlord voucher it sends the [remittance pack](#remittance-pack-landlord-vouchers)
 - `POST /payment-vouchers/{paymentVoucher}/remittance-packs/{remittancePack}/retry` — send a failed pack again
@@ -239,6 +241,8 @@ The voucher's own items are offered only while the query names the voucher's own
   `DELETE` accepts.
 - `permissions.reverse` is `true` only on a released (`paid`) voucher, for a user who may create
   vouchers. Show a "Reverse to pending" action when it is set.
+- `permissions.backdate` is `true` only on a released, non-transfer voucher, for a user holding
+  `backdate-facility-payment-voucher`. Show a "Change date" action when it is set.
 - A voucher prints in every status, `pending` included, so show the print action on every row. A
   `cancelled` one prints under a CANCELLED watermark. The payee's public page still hides pending
   vouchers with a `404`.
@@ -287,6 +291,55 @@ The `422`s also carry `errors.template`; the `403` and `500` carry no `errors`.
   "errors": { "template": ["A payment advice is available once the voucher is released."] }
 }
 ```
+
+## Release a voucher
+
+`PATCH /payment-vouchers/{paymentVoucher}/release`
+
+Needs `release-facility-payment-voucher`. The body is **optional**:
+
+| Field | Required | Type | Notes |
+|---|---|---|---|
+| `release_date` | No | date (`YYYY-MM-DD`) | Any date; defaults to today |
+
+The date is used for `released_at`, `paid_at`, the cashbook credit on the paying account
+(`transaction_at` and `created_at`) and the vendor statement lines the release writes. The time of
+day is the current time. Response: `{ "message", "payment_voucher": { … } }`, the voucher now released.
+
+## Release several vouchers
+
+`PATCH /payment-vouchers/bulk-release`
+
+| Field | Required | Type | Notes |
+|---|---|---|---|
+| `voucher_ids` | Yes | integer[] | At least one id |
+| `release_date` | No | date (`YYYY-MM-DD`) | Applied to every voucher, as for a single release. Defaults to today |
+
+**All or none.** If one voucher cannot be released (for example it is not `pending`) the request
+answers `422` and **nothing** is released. An id that does not exist answers `422` on `voucher_ids`.
+The user needs `release-facility-payment-voucher` for **each** voucher, otherwise `403`.
+
+Response: `{ "message", "released": 3, "payment_vouchers": [ { … } ] }`.
+
+## Change the release date
+
+`PATCH /payment-vouchers/{paymentVoucher}/backdate`
+
+| Field | Required | Type | Notes |
+|---|---|---|---|
+| `new_release_date` | Yes | date (`YYYY-MM-DD`) | |
+
+Only a **released, non-transfer** voucher can be moved. It needs the new permission
+`backdate-facility-payment-voucher` (exposed as `permissions.backdate`; existing installs must run
+`NewPermissionsSeeder`). The time of day of the original release is kept.
+
+It moves `released_at`, `paid_at`, the cashbook rows (`transaction_at` and `created_at`), the vendor
+statement lines and a liability bill's withholding settlement lines.
+
+- `403` — the voucher is pending, or the user lacks the permission.
+- `422` on `status` — any of its cashbook rows is matched in bank reconciliation.
+
+Response: `{ "message": "Payment voucher date changed successfully", "payment_voucher": { … } }`.
 
 ## Reverse a released voucher
 

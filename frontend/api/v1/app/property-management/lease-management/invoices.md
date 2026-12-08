@@ -392,6 +392,11 @@ The 422 is keyed to the item:
 }
 ```
 
+**Activation fee components on a standard lease.** An active `is_activation_fee` component the lease
+does not carry is billable even when `is_autobilled` is true: the item adds a `0`-cost line on the
+lease's first space, as for a non-autobilled component. Other autobilled components the lease does
+not carry are still refused. Activation leases are unchanged (see below).
+
 A lease with no spaces at all answers 422 on `lease_id`, since there is nothing to bill against. An
 inactive catalogue component answers 422 on its item.
 
@@ -496,6 +501,8 @@ Requires permission to create invoices and to view the lease; otherwise `403`.
   payload), and the quantity with the months in the lease's billing cycle. A line added at `0` has
   nothing to prefill, so leave the amount for the user.
 - `tax_id` is the line's tax when the lease carries the component, otherwise the catalogue's.
+- An `is_activation_fee` component the lease does not carry is `selectable: true` with
+  `amount: null`, even when `is_autobilled` is true.
 - `selectable: false` comes with a `reason`. Show the option disabled with the reason as a hint.
   The create endpoint enforces the same rule, so a stale screen still gets the 422 above.
 
@@ -1027,7 +1034,7 @@ These are web pages served by the backend, not JSON endpoints:
 
 | Route | Returns |
 |---|---|
-| `GET /invoices/{token}` | HTML page. The left column shows the invoice number, dates, currency and status; the ETR (CU invoice number, CU serial number, KRA verify link and QR); the tenant, landlord and property; the line items; the receipts and credit notes allocated to the invoice; a small ageing analysis of the balance; and a footer with Amount, Tax, Total, Paid and Balance. The right column shows how to pay (the M-Pesa paybill and account number, and the bank accounts that collect the invoiced charges) and a **Reprint** button |
+| `GET /invoices/{token}` | HTML page. The left column shows the invoice number, dates, currency and status; the ETR (CU invoice number, CU serial number, KRA verify link and QR); the tenant, landlord and property; the line items; the receipts and credit notes allocated to the invoice; a small ageing analysis of the balance; and a footer with Amount, Tax, Total, Paid and Balance. The right column shows how to pay (the M-Pesa paybill and account number, which for a collection account with `has_integration` is `<integration_account_number><delimiter><invoice id or lease_id>` such as `7770001#481`, and the bank accounts that collect the invoiced charges) and a **Reprint** button |
 | `GET /invoices/{token}/pdf` | The invoice as a PDF (`inline`, `INV0178.pdf`), printed with the invoice reminder template chosen in the `invoice_reminder_template_id` setting (see [Settings](../settings.md)) |
 
 Rules:

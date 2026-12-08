@@ -291,7 +291,11 @@ mobile_money[]: { component, bank_name, paybill_number, account_number }  # invo
                 # component "All charges", bank_name null. Who holds the
                 # collection account plays no part.
                 # Otherwise → one row per bank_accounts[] row whose bank has a
-                # paybill_number, account_number = that bank account's number.
+                # paybill_number, account_number = that bank account's number,
+                # except an account with `has_integration`: its account_number
+                # is `<integration_account_number><delimiter><invoice id or
+                # lease_id>` (e.g. 7770001#481); bank_accounts[] still shows the
+                # real account number.
                 # Empty array when no paybill is known (the block is then hidden)
 payment_account:{ bank_name, branch, account_name, account_number }    # receipt
 transactions[]: { transaction_date, transaction_number, method, amount }  # receipt

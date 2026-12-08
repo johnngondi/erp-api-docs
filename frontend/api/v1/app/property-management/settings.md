@@ -424,6 +424,8 @@ Endpoints (prefixed with `/api/v1/app/{company}/property-management/settings`):
 - `DELETE /finance/banks/accounts/{account}`
 - `POST /finance/banks/accounts/{account}/set-default`
 
+Account approval and the integration fields are described under [Status and approval](#bank-account-status-and-approval) and [Integration fields](#bank-account-integration-fields) below.
+
 On the staff app these pages live under the **Accounting** menu (Bank Accounts, Bank Transfers,
 Customer Invoices), no longer under Settings → Finance. The endpoints did not move.
 
@@ -431,7 +433,9 @@ List query support:
 
 - Filters:
   - `filter[search]` (matches account name and account number; comma-separated values are accepted)
-  - `filter[type]`, `filter[status]`, `filter[user_group_id]`, `filter[user_id]`, `filter[bank_branch_id]` — exact match
+  - `filter[type]`, `filter[user_group_id]`, `filter[user_id]`, `filter[bank_branch_id]` — exact match
+  - `filter[status]` — one status or a comma list (`active,inactive`); values are `pending`, `active`, `inactive`, `rejected`
+  - `filter[has_integration]` — `1` for accounts with a payment integration
   - `filter[is_default]` — `true` or `false`
   - `filter[created_at]` — matches the creation date (`YYYY-MM-DD`), ignoring the time
 - Sort:
@@ -453,11 +457,53 @@ Create/Update payload (`BankAccountData`):
 | `user_group_id` | If `type` is 'user' | integer | Must exist in `user_groups.id` |
 | `user_id` | If `type` is 'user' | integer | Must exist in `users.id` |
 | `alias` | No | string | Optional. Left out of an update, it stays as it is; send `null` to clear it |
-| `status` | No | string | `active`, `inactive`. New accounts are `active` when it is left out; left out of an update, the account keeps its status |
+| `status` | No | string | `active`, `inactive`. New accounts are `active` when it is left out (or `pending` when the company has an approval template, see below); left out of an update, the account keeps its status. Ignored while the account is `pending` |
+| `has_integration` | No | boolean | The account takes payments through an integration (paybill). `false` clears the three fields below |
+| `integration_account_number` | When `has_integration` is true | string | Up to 64 characters. The number payers are given |
+| `narration_delimiter` | No | string | Up to 5 characters, no digits. Defaults to `#` |
+| `narration_field` | When `has_integration` is true | string | `id` (invoice number) or `lease_id` |
 | `payment_methods` | No | array | Allowed payment methods for this account. Omit to leave existing links untouched on update; send `[]` to clear them. |
 | `payment_methods[].payment_method_id` | Yes (per item) | integer | Must exist in `payment_methods.id` |
 | `payment_methods[].cancellation_fee` | No | decimal | Required if selected payment method `has_cancellation_fee` is true |
 | `payment_methods[].notes` | No | string | Nullable |
+
+#### Bank account status and approval
+
+`status` is `pending | active | inactive | rejected`. It is still returned as `{ value, color, label }`:
+`pending` is `warning`, `active` is `success`, `inactive` and `rejected` are `danger`.
+
+- When the company has an **active approval template for `App\Models\BankAccount`** (document type
+  **Bank Account** in the approval templates), a new account is `pending` until its chain approves
+  it. With no template it is `active`, as before. Vendor and landlord onboarding also create bank
+  accounts, so those enter approval when a template exists.
+- A `status` sent while the account is `pending` is ignored for that field.
+- A **rejected** account is final: it can only be viewed or deleted.
+- Setting a pending account as the default answers **422**; a rejected account answers **403**
+  (see [Default bank account](#default-bank-account-is_default)).
+
+Show-only extras on the resource: `approval_steps`. Both index and show carry `created_by` (the user,
+when loaded).
+
+#### Bank account integration fields
+
+An account that collects payments through a paybill carries four fields, all optional on `POST` and
+`PUT/PATCH`:
+
+| Field | Rule |
+|---|---|
+| `has_integration` | boolean |
+| `integration_account_number` | string, up to 64; **required** when `has_integration` is true |
+| `narration_delimiter` | up to 5 characters, no digits; defaults to `#` |
+| `narration_field` | `id` or `lease_id`; **required** when `has_integration` is true |
+
+Sending `has_integration=false` nulls the other three. Validation errors are keyed by field (`422`).
+The resource adds `has_integration`, `integration_account_number`, `narration_delimiter`,
+`narration_field` and `narration_field_label` (`"Invoice Number"` or `"Lease ID"`).
+
+For a collection account with `has_integration`, the invoice's `mobile_money` row prints
+`<integration_account_number><narration_delimiter><invoice id or lease_id>` (for example
+`7770001#481`) as the account number, and incoming [bank payments](finance/bank-payments.md) are
+matched on that reference.
 
 #### Editing the account number and owner
 
@@ -501,7 +547,8 @@ group**:
 account's creator) makes the account the default of its scope and unsets the one that was. It
 returns `{ "message": "Default bank account set successfully.", "bank_account": {…} }`. Setting the
 account that is already the default changes nothing. **422** on `account` when the account is not
-active ("Only an active bank account can be the default.").
+active ("Only an active bank account can be the default."), which covers a `pending` account; a
+`rejected` account answers **403**.
 
 The default also moves on its own:
 

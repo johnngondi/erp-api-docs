@@ -85,7 +85,7 @@ Send a `deposits` array; they are raised together on **one invoice, one line**:
 | Field | Required | Type | Allowed Values / Notes |
 |---|---|---|---|
 | `deposits` | Yes | array | At least one deposit |
-| `deposits[].lease_component_id` | Yes | integer | A component the lease has on at least one unit. Not the Deposit or legal fee component itself. Once per request |
+| `deposits[].lease_component_id` | Yes | integer | A component the lease has on at least one unit, **or** an active component the lease does not carry that is not autobilled, not an activation fee and not rent, service charge, parking or signage (the lease is not given a line for it). Not the Deposit or legal fee component itself. Once per request |
 | `deposits[].amount` | Yes | number | A zero amount is skipped |
 
 A single deposit can still be sent as the body itself (`{ "lease_component_id": 1, "amount": 500 }`).
@@ -96,7 +96,7 @@ The response carries **`lease_deposits`** (the whole set) alongside `lease_depos
 
 | Error | When |
 |---|---|
-| `deposits.1.lease_component_id: ["This lease has no unit with Parking."]` | No unit on the lease carries it |
+| `deposits.1.lease_component_id: ["This lease has no unit with Parking."]` | The lease does not carry it and it is autobilled, an activation fee, rent / service charge / parking / signage, or inactive |
 | `deposits.2.lease_component_id: ["Choose what the deposit is held against, such as Rent, rather than Deposit."]` | The Deposit or legal fee component was picked |
 | `deposits.3.lease_component_id: ["Rent is listed twice. Take one deposit per component."]` | The same component twice in one request |
 | `lease_component_id` / `deposits: ["No deposit component is set up. ..."]` | No lease component is flagged as a deposit in settings |
