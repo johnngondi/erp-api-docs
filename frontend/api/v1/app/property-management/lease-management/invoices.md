@@ -392,6 +392,11 @@ The 422 is keyed to the item:
 }
 ```
 
+**Activation fee components on a standard lease.** An active `is_activation_fee` component the lease
+does not carry is billable even when `is_autobilled` is true: the item adds a `0`-cost line on the
+lease's first space, as for a non-autobilled component. Other autobilled components the lease does
+not carry are still refused. Activation leases are unchanged (see below).
+
 A lease with no spaces at all answers 422 on `lease_id`, since there is nothing to bill against. An
 inactive catalogue component answers 422 on its item.
 
@@ -496,6 +501,8 @@ Requires permission to create invoices and to view the lease; otherwise `403`.
   payload), and the quantity with the months in the lease's billing cycle. A line added at `0` has
   nothing to prefill, so leave the amount for the user.
 - `tax_id` is the line's tax when the lease carries the component, otherwise the catalogue's.
+- An `is_activation_fee` component the lease does not carry is `selectable: true` with
+  `amount: null`, even when `is_autobilled` is true.
 - `selectable: false` comes with a `reason`. Show the option disabled with the reason as a hint.
   The create endpoint enforces the same rule, so a stale screen still gets the 422 above.
 
