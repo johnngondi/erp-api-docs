@@ -247,6 +247,14 @@ Rows are **per lease**, never per meter — `summary.total_rows` counts leases.
 ### How readings are resolved
 
 - For each active lease, the meters attached to the lease for the selected utility are used.
+- **Inactive meters are left out entirely** (`status = inactive`): they get no row segment,
+  do not appear in `lease.meters`, `meter`, `meters[]` or `unsubmitted_meters`, add nothing
+  to consumption, and are not counted when splitting a shared meter or checking submission.
+  A lease whose only meters are inactive comes back as a no-meter error row. A replaced
+  meter is usually deactivated, so its tenant shows only the meter now in use.
+- **New meters:** a meter created within the last month carries `is_new: true` (on
+  `lease.meters[]`, `meters[]`, and on `meter` when any of the row's meters is new), so the
+  screen can badge it.
 - **Previous reading** = the meter's latest reading where `billed_at` is set. If the
   meter has never been billed, the meter's `initial_reading` is used as the baseline.
 - **Current reading** = the meter's most recent reading where `billed_at` is null.
@@ -265,17 +273,18 @@ Rows are **per lease**, never per meter — `summary.total_rows` counts leases.
 
 | Field | Type | Notes |
 |---|---|---|
-| `lease` | object | `{ id, user: { name }, spaces: [{ id, name, size }], meters: [{ id, name, meter_number }] }` — `spaces` is every space on the lease, `meters` the lease's meters for the utility |
+| `lease` | object | `{ id, user: { name }, spaces: [{ id, name, size }], meters: [{ id, name, meter_number, is_new }] }` — `spaces` is every space on the lease, `meters` the lease's active meters for the utility |
 | `meter_group` | integer\|null | Groups leases that share a meter; rows of a group are returned consecutively. `null` on a no-meter row |
 | `shared_with_lease_ids` | integer[] | The other leases in this `meter_group` (empty when the lease has its meter to itself) |
 | `meter` | object\|null | The lease's meters merged into one block. `null` when the lease has no meter for the utility |
 | `meter.number` | string | Meter number(s), joined with `", "` when a lease has several |
 | `meter.numbers` / `meter.count` | string[] / integer | The same numbers as an array, and how many meters the row merges |
 | `meter.is_faulty` / `meter.fault_reason` | bool / string | True if **any** of the row's meters is faulty; the reason(s), prefixed by meter number |
+| `meter.is_new` | bool | True if **any** of the row's meters was created within the last month |
 | `meter.previous_reading` | object | `{ current_reading, is_initial_reading, images[] }` — reading **summed** across the row's meters; `is_initial_reading` is true when a meter baselined off its `initial_reading` |
 | `meter.current_reading` | object\|null | `{ current_reading, images[] }`, summed the same way. `null` when no meter has an unbilled reading |
 | `meter.*.images[]` | object[] | `{ title, type, source_url }` per reading image; empty when none were captured |
-| `meters[]` | object[] | Per-meter breakdown: `{ number, is_faulty, fault_reason, previous_reading, current_reading, consumption, consumption_type, consumption_notes, previous/current_utility_meter_reading_id }`. Single entry for a one-meter lease |
+| `meters[]` | object[] | Per-meter breakdown: `{ number, is_new, is_faulty, fault_reason, previous_reading, current_reading, consumption, consumption_type, consumption_notes, previous/current_utility_meter_reading_id }`. Single entry for a one-meter lease |
 | `previous_utility_meter_reading_ids` / `current_utility_meter_reading_ids` | integer[] | Every reading the row was billed from. The singular keys hold the first meter's (that is the one the invoice line links) |
 | `consumption` | number\|null | Units for this lease, summed across its meters |
 | `consumption_type` | string\|null | `individual` or `shared` (`shared` if **any** of the row's meters is shared) |
@@ -356,14 +365,15 @@ images collected, `meters[]` holding the detail). Lease 102 has no meter for the
           { "id": 13, "name": "Store A", "size": 40 }
         ],
         "meters": [
-          { "id": 7, "name": "Shop A", "meter_number": "WM-0012" },
-          { "id": 9, "name": "Store A", "meter_number": "WM-0031" }
+          { "id": 7, "name": "Shop A", "meter_number": "WM-0012", "is_new": false },
+          { "id": 9, "name": "Store A", "meter_number": "WM-0031", "is_new": false }
         ]
       },
       "meter": {
         "number": "WM-0012, WM-0031",
         "numbers": ["WM-0012", "WM-0031"],
         "count": 2,
+        "is_new": false,
         "is_faulty": false,
         "fault_reason": null,
         "previous_reading": {
@@ -383,6 +393,7 @@ images collected, `meters[]` holding the detail). Lease 102 has no meter for the
       "meters": [
         {
           "number": "WM-0012",
+          "is_new": false,
           "is_faulty": false,
           "fault_reason": null,
           "previous_utility_meter_reading_id": 900,
@@ -413,6 +424,7 @@ images collected, `meters[]` holding the detail). Lease 102 has no meter for the
         },
         {
           "number": "WM-0031",
+          "is_new": false,
           "is_faulty": false,
           "fault_reason": null,
           "previous_utility_meter_reading_id": 901,
